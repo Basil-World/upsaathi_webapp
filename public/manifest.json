@@ -1,0 +1,18 @@
+{
+  "name": "Upsaathi - Caregiver Companion",
+  "short_name": "Upsaathi",
+  "description": "A modern, mobile-first companion app for caregivers.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#4F46E5",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512 any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
