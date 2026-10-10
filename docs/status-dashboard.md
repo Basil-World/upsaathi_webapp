@@ -9,9 +9,9 @@ Every check runs in that browser, so it sees exactly what the app will see
 | Section | Check | How |
 | --- | --- | --- |
 | Convex | URL configured, realtime WebSocket, query round-trip, HTTP actions | `NEXT_PUBLIC_CONVEX_URL`, `client.subscribeToConnectionState`, `health.ping`, `GET <site>/api/health` |
-| Teddy hardware | ESP32 heartbeat (last seen, RSSI, firmware) | Every `GET /api/hardware-sync` poll upserts `device_heartbeats` |
-| | Command queue | Pending `hardware_commands` older than 30s means the ESP32 isn't polling |
-| | Speaker end-to-end | Queues a test command, then watches pending → sent (→ acked) |
+| Teddy hardware | ESP32 heartbeat (last seen, RSSI, firmware) | `POST /api/heartbeat` (or legacy `GET /api/hardware-sync`) upserts `device_heartbeats` |
+| | Command queue | `generating`/`pending` `hardware_commands` older than 30s means TTS or the MQTT publish is failing |
+| | Speaker end-to-end / Speak a message | Generates speech for your text, then watches generating → pending → sent (→ acked). See `docs/speaker-reminders.md` |
 | Sensor pipeline | Cry / fall endpoints | POSTs a `[STATUS TEST]` alert like the ESP32 does, waits for it to sync back, auto-resolves it |
 | MQTT | Broker connect + publish/echo | mqtt.js over WebSocket to `NEXT_PUBLIC_MQTT_URL` |
 | Tunnels | Any URL you list | `NEXT_PUBLIC_HEALTH_PROBES='[{"name":"ngrok","url":"https://…"}]'` |
@@ -23,10 +23,9 @@ browser blocks `ws://` / `http://` connections. Point MQTT at a `wss://` URL (fo
 
 ## Optional firmware additions
 
-- Append `?device=teddy-esp32&rssi=<WiFi.RSSI()>&fw=<version>` to the hardware-sync poll.
-- After playing audio: `POST <site>/api/hardware-ack` with `{"id": "<id from hardware-sync>"}`.
+- `POST <site>/api/heartbeat?device=teddy-esp32&rssi=<WiFi.RSSI()>&fw=<version>` every ~10s.
+- After playing audio: `POST <site>/api/hardware-ack` with `{"id": "<id from the MQTT message>"}`.
   The speaker test then turns green on its own, with no "I heard it" click needed.
-- Boards that don't poll: `POST <site>/api/heartbeat?device=<name>` every ~5s.
 
 ## Running
 

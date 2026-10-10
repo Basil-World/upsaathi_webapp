@@ -12,11 +12,17 @@ export default defineSchema({
   reminders: defineTable({
     title: v.string(),
     description: v.optional(v.string()),
-    time: v.string(), // e.g., '14:00'
-    date: v.string(), // e.g., '13 Feb, Mon' or '2023-02-13'
+    time: v.string(), // e.g., '14:00' (display only)
+    date: v.string(), // e.g., '13 Feb, Mon' (display only)
     isActive: v.boolean(),
     type: v.string(), // e.g., 'Important', 'General', 'Daily Task'
     icon: v.string(), // e.g., '🛒'
+    // Absolute fire time in ms, computed in the caregiver's browser timezone.
+    // Convex's scheduler fires the reminder at this time, no browser needed.
+    fireAt: v.optional(v.number()),
+    repeatDaily: v.optional(v.boolean()),
+    scheduledJobId: v.optional(v.id("_scheduled_functions")),
+    lastFiredAt: v.optional(v.number()),
   }),
   alerts: defineTable({
     type: v.string(), // e.g., 'cry_detection'
@@ -28,15 +34,20 @@ export default defineSchema({
     freefallDetected: v.optional(v.boolean()),
   }),
   hardware_commands: defineTable({
-    action: v.string(), // e.g., 'play_voice'
-    payload: v.string(), // e.g., 'It is 1:30, time for food'
-    audio_url: v.optional(v.string()), // URL to the WAV file for TTS
-    status: v.string(), // 'pending', 'sent'
+    action: v.string(), // 'play_voice'
+    payload: v.string(), // text that is spoken, e.g. 'It is 13:30, time for food'
+    audio_url: v.optional(v.string()), // Convex storage URL of the generated WAV
+    audioStorageId: v.optional(v.id("_storage")),
+    // 'generating' (TTS running) -> 'pending' (WAV stored, publishing)
+    // -> 'sent' (MQTT broker accepted it) ; or 'failed' (see error)
+    status: v.string(),
+    error: v.optional(v.string()),
     timestamp: v.number(),
+    reminderId: v.optional(v.id("reminders")),
     test: v.optional(v.boolean()), // true for status-dashboard speaker tests
-    sentAt: v.optional(v.number()), // when the ESP32 picked it up
+    sentAt: v.optional(v.number()), // when the broker accepted the MQTT message
     ackedAt: v.optional(v.number()), // when the ESP32 confirmed playback
-  }),
+  }).index("by_status", ["status"]),
   device_heartbeats: defineTable({
     deviceId: v.string(), // e.g., 'teddy-esp32'
     lastSeen: v.number(),

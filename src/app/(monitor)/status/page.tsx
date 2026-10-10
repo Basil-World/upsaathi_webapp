@@ -60,6 +60,8 @@ interface Hardware {
     testId: Id<"hardware_commands"> | null;
     command: TestCommand;
     heard: boolean;
+    message: string;
+    setMessage: (message: string) => void;
     start: () => void;
     markHeard: () => void;
     cancel: () => void;
@@ -117,6 +119,7 @@ function ConvexBackedDashboard({ client }: { client: ConvexReactClient }) {
 
   const [testId, setTestId] = useState<Id<"hardware_commands"> | null>(null);
   const [heard, setHeard] = useState(false);
+  const [message, setMessage] = useState("");
   const command = useQuery(api.health.getCommand, testId ? { id: testId } : "skip");
 
   const [pipelines, setPipelines] = useState<Record<AlertKind, PipelineTest | null>>({ cry: null, fall: null });
@@ -157,9 +160,11 @@ function ConvexBackedDashboard({ client }: { client: ConvexReactClient }) {
       testId,
       command,
       heard,
+      message,
+      setMessage,
       start: () => {
         setHeard(false);
-        void sendTestSound({}).then(setTestId);
+        void sendTestSound({ payload: message.trim() || undefined }).then(setTestId);
       },
       markHeard: () => setHeard(true),
       cancel: () => void cancelPendingTests({}).then(() => setTestId(null)),
@@ -231,7 +236,7 @@ function deriveHardwareResults(hw: Hardware, now: number): Results {
         : oldestAge > STUCK_COMMAND_MS
           ? {
               status: "warn",
-              detail: `${status.pendingCommandCount} command(s) stuck for ${formatAge(oldestAge).replace(" ago", "")} — ESP32 isn't polling. They will all play when it reconnects.`,
+              detail: `${status.pendingCommandCount} command(s) stuck for ${formatAge(oldestAge).replace(" ago", "")} — TTS or MQTT publish isn't completing. Check the Convex logs for speakerNode:deliver.`,
             }
           : { status: "ok", detail: `${status.pendingCommandCount} command(s) in flight` }),
     };
@@ -247,18 +252,21 @@ function deriveHardwareResults(hw: Hardware, now: number): Results {
   const speakerLabel = "Speaker end-to-end test";
   const cmd = speaker.command;
   if (!speaker.testId) {
-    out["hw.speaker"] = { label: speakerLabel, status: "idle", detail: "Queues a short test phrase for the teddy speaker" };
+    out["hw.speaker"] = { label: speakerLabel, status: "idle", detail: "Generates speech in Convex (Google TTS) and publishes it to the teddy over MQTT" };
   } else if (cmd === undefined) {
     out["hw.speaker"] = { label: speakerLabel, status: "pending", detail: "Queuing…" };
   } else if (cmd === null) {
     out["hw.speaker"] = { label: speakerLabel, status: "idle", detail: "Test command was cancelled" };
-  } else if (cmd.status === "pending") {
+  } else if (cmd.status === "failed") {
+    out["hw.speaker"] = { label: speakerLabel, status: "fail", detail: cmd.error ?? "Delivery failed" };
+  } else if (cmd.status === "generating" || cmd.status === "pending") {
     const age = now - cmd.timestamp;
+    const step = cmd.status === "generating" ? "generating speech" : "publishing to MQTT";
     out["hw.speaker"] = {
       label: speakerLabel,
       ...(age < SPEAKER_TIMEOUT_MS
-        ? { status: "pending", detail: `Queued ${Math.round(age / 1000)}s — waiting for ESP32 to poll…` }
-        : { status: "fail", detail: `ESP32 didn't pick up the command in ${SPEAKER_TIMEOUT_MS / 1000}s` }),
+        ? { status: "pending", detail: `${Math.round(age / 1000)}s — ${step}…` }
+        : { status: "fail", detail: `Stuck ${step} for ${SPEAKER_TIMEOUT_MS / 1000}s — check Convex logs` }),
     };
   } else {
     const deliveredMs = cmd.sentAt ? cmd.sentAt - cmd.timestamp : undefined;
@@ -269,7 +277,7 @@ function deriveHardwareResults(hw: Hardware, now: number): Results {
         : {
             label: speakerLabel,
             status: "warn",
-            detail: "Delivered to ESP32 — did you hear it? (firmware can POST /api/hardware-ack to confirm automatically)",
+            detail: "MQTT broker accepted it — did you hear it? (firmware can POST /api/hardware-ack to confirm automatically)",
             latencyMs: deliveredMs,
           };
   }
@@ -486,7 +494,7 @@ function Dashboard({ client, hw }: { client: ConvexReactClient | null; hw: Hardw
 
         {hw ? (
           <>
-            <Section title="Teddy hardware" hint="ESP32 polls Convex; every poll is recorded as a heartbeat">
+            <Section title="Teddy hardware" hint="Convex speaks via Google TTS → WAV → MQTT; the ESP32 acks playback over HTTP">
               {row("hw.devices")}
               {hw.status?.devices.map((d) => row(`hw.device.${d.deviceId}`))}
               {row("hw.queue")}
@@ -499,9 +507,25 @@ function Dashboard({ client, hw }: { client: ConvexReactClient | null; hw: Hardw
                   {speakerStatus === "fail" && (
                     <button className={styles.small} onClick={hw.speaker.cancel}>Cancel queued tests</button>
                   )}
-                  <button className={styles.small} onClick={hw.speaker.start} disabled={speakerStatus === "pending"}>
-                    {hw.speaker.testId ? "Test again" : "Play test sound"}
-                  </button>
+                  <form
+                    className={styles.speakForm}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      hw.speaker.start();
+                    }}
+                  >
+                    <input
+                      className={styles.speakInput}
+                      value={hw.speaker.message}
+                      onChange={(e) => hw.speaker.setMessage(e.target.value)}
+                      placeholder="Speak a message…"
+                      aria-label="Message for the teddy to speak"
+                      maxLength={500}
+                    />
+                    <button className={styles.small} type="submit" disabled={speakerStatus === "pending"}>
+                      {hw.speaker.message.trim() ? "Speak" : hw.speaker.testId ? "Test again" : "Play test sound"}
+                    </button>
+                  </form>
                 </>,
               )}
             </Section>
@@ -591,9 +615,9 @@ function Dashboard({ client, hw }: { client: ConvexReactClient | null; hw: Hardw
         <section className={styles.card}>
           <h2 className={styles.sectionTitle}>Endpoints for ESP32 firmware</h2>
           <ul className={styles.endpoints}>
-            <li><code>GET {SITE_URL}/api/hardware-sync?device=teddy-esp32&amp;rssi=&lt;dBm&gt;&amp;fw=&lt;version&gt;</code> poll for speaker commands (also counts as heartbeat)</li>
+            <li>MQTT topic <code>upsaathi/teddy/reminders</code>: <code>{`{"id","action":"play_voice","text","audio_url"}`}</code>; download and play the WAV</li>
+            <li><code>POST {SITE_URL}/api/heartbeat?device=teddy-esp32&amp;rssi=&lt;dBm&gt;&amp;fw=&lt;version&gt;</code> every ~10s</li>
             <li><code>POST {SITE_URL}/api/hardware-ack</code> body <code>{`{"id":"<command id>"}`}</code> after audio finishes</li>
-            <li><code>POST {SITE_URL}/api/heartbeat?device=sensor-board</code> for boards that don&apos;t poll</li>
             <li><code>POST {SITE_URL}/api/cry-detected</code> · <code>POST {SITE_URL}/api/fall-detected</code></li>
           </ul>
         </section>

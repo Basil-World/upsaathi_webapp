@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "../globals.css";
 import Navigation from "@/components/Navigation";
-import ReminderEngine from "@/components/ReminderEngine";
 import { LanguageProvider } from "@/context/LanguageContext";
 import ConvexClientProvider from "@/components/ConvexClientProvider";
 
@@ -36,7 +35,6 @@ export default function RootLayout({
       <body className={inter.className}>
         <ConvexClientProvider>
           <LanguageProvider>
-            <ReminderEngine />
             <div className="app-container">
               <main className="main-content">
                 {children}
