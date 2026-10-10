@@ -25,7 +25,8 @@ const AUTO_REFRESH_MS = 20_000;
 const DEVICE_FRESH_MS = 15_000; // ESP32 polls every few seconds; older than this = offline
 const DEVICE_STALE_MS = 60_000;
 const STUCK_COMMAND_MS = 30_000;
-const SPEAKER_TIMEOUT_MS = 15_000;
+const SPEAKER_TIMEOUT_MS = 15_000; // speech generation
+const TEDDY_PICKUP_TIMEOUT_MS = 30_000; // teddy polls every ~10s
 const ALERT_TIMEOUT_MS = 10_000;
 const WS_CONNECT_TIMEOUT_MS = 8_000;
 
@@ -236,7 +237,7 @@ function deriveHardwareResults(hw: Hardware, now: number): Results {
         : oldestAge > STUCK_COMMAND_MS
           ? {
               status: "warn",
-              detail: `${status.pendingCommandCount} command(s) stuck for ${formatAge(oldestAge).replace(" ago", "")} — TTS or MQTT publish isn't completing. Check the Convex logs for speakerNode:deliver.`,
+              detail: `${status.pendingCommandCount} command(s) stuck for ${formatAge(oldestAge).replace(" ago", "")} — the teddy isn't checking in, or speech generation is failing (Convex logs: speaker:deliver).`,
             }
           : { status: "ok", detail: `${status.pendingCommandCount} command(s) in flight` }),
     };
@@ -252,21 +253,30 @@ function deriveHardwareResults(hw: Hardware, now: number): Results {
   const speakerLabel = "Speaker end-to-end test";
   const cmd = speaker.command;
   if (!speaker.testId) {
-    out["hw.speaker"] = { label: speakerLabel, status: "idle", detail: "Generates speech in Convex (Google TTS) and publishes it to the teddy over MQTT" };
+    out["hw.speaker"] = { label: speakerLabel, status: "idle", detail: "Generates speech in Convex (Google TTS); the teddy fetches it on its next check-in" };
   } else if (cmd === undefined) {
     out["hw.speaker"] = { label: speakerLabel, status: "pending", detail: "Queuing…" };
   } else if (cmd === null) {
     out["hw.speaker"] = { label: speakerLabel, status: "idle", detail: "Test command was cancelled" };
   } else if (cmd.status === "failed") {
     out["hw.speaker"] = { label: speakerLabel, status: "fail", detail: cmd.error ?? "Delivery failed" };
-  } else if (cmd.status === "generating" || cmd.status === "pending") {
+  } else if (cmd.status === "expired") {
+    out["hw.speaker"] = { label: speakerLabel, status: "fail", detail: cmd.error ?? "Teddy never fetched it" };
+  } else if (cmd.status === "generating") {
     const age = now - cmd.timestamp;
-    const step = cmd.status === "generating" ? "generating speech" : "publishing to MQTT";
     out["hw.speaker"] = {
       label: speakerLabel,
       ...(age < SPEAKER_TIMEOUT_MS
-        ? { status: "pending", detail: `${Math.round(age / 1000)}s — ${step}…` }
-        : { status: "fail", detail: `Stuck ${step} for ${SPEAKER_TIMEOUT_MS / 1000}s — check Convex logs` }),
+        ? { status: "pending", detail: `${Math.round(age / 1000)}s — generating speech…` }
+        : { status: "fail", detail: `Speech generation stuck for ${SPEAKER_TIMEOUT_MS / 1000}s — check Convex logs` }),
+    };
+  } else if (cmd.status === "pending") {
+    const age = now - cmd.timestamp;
+    out["hw.speaker"] = {
+      label: speakerLabel,
+      ...(age < TEDDY_PICKUP_TIMEOUT_MS
+        ? { status: "pending", detail: `${Math.round(age / 1000)}s — audio ready, waiting for the teddy to check in…` }
+        : { status: "fail", detail: `Teddy hasn't fetched it in ${TEDDY_PICKUP_TIMEOUT_MS / 1000}s — is it online? (see heartbeat above)` }),
     };
   } else {
     const deliveredMs = cmd.sentAt ? cmd.sentAt - cmd.timestamp : undefined;
@@ -277,7 +287,7 @@ function deriveHardwareResults(hw: Hardware, now: number): Results {
         : {
             label: speakerLabel,
             status: "warn",
-            detail: "MQTT broker accepted it — did you hear it? (firmware can POST /api/hardware-ack to confirm automatically)",
+            detail: "Teddy fetched it — did you hear it? (firmware POSTs /api/hardware-ack to confirm automatically)",
             latencyMs: deliveredMs,
           };
   }
@@ -494,7 +504,7 @@ function Dashboard({ client, hw }: { client: ConvexReactClient | null; hw: Hardw
 
         {hw ? (
           <>
-            <Section title="Teddy hardware" hint="Convex speaks via Google TTS → WAV → MQTT; the ESP32 acks playback over HTTP">
+            <Section title="Teddy hardware" hint="Convex makes a WAV with Google TTS; the teddy polls /api/hardware-sync and acks playback">
               {row("hw.devices")}
               {hw.status?.devices.map((d) => row(`hw.device.${d.deviceId}`))}
               {row("hw.queue")}
@@ -551,7 +561,7 @@ function Dashboard({ client, hw }: { client: ConvexReactClient | null; hw: Hardw
           </Section>
         )}
 
-        <Section title="MQTT broker" hint="Reminders are also pushed to the teddy over MQTT">
+        <Section title="MQTT broker (optional)" hint="Not used by reminders yet — the teddy polls Convex directly">
           {row("mqtt.config")}
           {row("mqtt.broker")}
         </Section>
@@ -615,8 +625,7 @@ function Dashboard({ client, hw }: { client: ConvexReactClient | null; hw: Hardw
         <section className={styles.card}>
           <h2 className={styles.sectionTitle}>Endpoints for ESP32 firmware</h2>
           <ul className={styles.endpoints}>
-            <li>MQTT topic <code>upsaathi/teddy/reminders</code>: <code>{`{"id","action":"play_voice","text","audio_url"}`}</code>; download and play the WAV</li>
-            <li><code>POST {SITE_URL}/api/heartbeat?device=teddy-esp32&amp;rssi=&lt;dBm&gt;&amp;fw=&lt;version&gt;</code> every ~10s</li>
+            <li><code>GET {SITE_URL}/api/hardware-sync?device=teddy-esp32&amp;rssi=&lt;dBm&gt;&amp;fw=&lt;version&gt;</code> every ~10s; returns <code>{`{"hasCommand","id","text","audio_url"}`}</code> (also counts as heartbeat)</li>
             <li><code>POST {SITE_URL}/api/hardware-ack</code> body <code>{`{"id":"<command id>"}`}</code> after audio finishes</li>
             <li><code>POST {SITE_URL}/api/cry-detected</code> · <code>POST {SITE_URL}/api/fall-detected</code></li>
           </ul>

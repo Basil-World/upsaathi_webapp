@@ -72,13 +72,19 @@ http.route({
   path: "/api/hardware-sync",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    // Speaker commands now arrive over MQTT (see convex/speakerNode.ts); this
-    // endpoint only records a heartbeat so older firmware keeps showing online.
-    // Optional query params: ?device=teddy-esp32&rssi=-60&fw=1.2.0
-    await ctx.runMutation(internal.health.recordHeartbeat, {
-      source: "hardware-sync",
-      ...parseDeviceParams(new URL(request.url).searchParams),
-    });
+    // The teddy polls this every few seconds. Each poll records a heartbeat and
+    // hands out at most one ready command (marked 'sent' in the same transaction).
+    // Optional query params: ?device=teddy-esp32&rssi=-60&fw=1.2.0&uptime=<ms>
+    const command = await ctx.runMutation(
+      internal.speaker.claimNext,
+      parseDeviceParams(new URL(request.url).searchParams),
+    );
+    if (command) {
+      return new Response(
+        JSON.stringify({ hasCommand: true, ...command, payload: command.text }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
 
     return new Response(JSON.stringify({ hasCommand: false }), {
       status: 200,

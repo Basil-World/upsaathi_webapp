@@ -1,5 +1,6 @@
 import { query, mutation, internalMutation } from "./_generated/server";
 import { queueSpeech } from "./speaker";
+import { upsertHeartbeat } from "./heartbeats";
 import { v } from "convex/values";
 
 export const ping = query({
@@ -14,7 +15,7 @@ export const getSystemStatus = query({
   handler: async (ctx) => {
     const devices = await ctx.db.query("device_heartbeats").take(20);
 
-    // Commands still waiting on TTS or MQTT
+    // Commands still being generated or waiting for the teddy to fetch them
     const pending = [
       ...(await ctx.db.query("hardware_commands").withIndex("by_status", (q) => q.eq("status", "generating")).take(50)),
       ...(await ctx.db.query("hardware_commands").withIndex("by_status", (q) => q.eq("status", "pending")).take(50)),
@@ -75,13 +76,14 @@ export const getCommand = query({
   },
 });
 
-// Drops test commands still waiting on TTS, so they don't play mid-demo.
+// Drops test commands the teddy hasn't fetched yet, so they don't play mid-demo.
 export const cancelPendingTestCommands = mutation({
   args: {},
   handler: async (ctx) => {
-    const pending = (
-      await ctx.db.query("hardware_commands").withIndex("by_status", (q) => q.eq("status", "generating")).take(100)
-    ).filter((c) => c.test);
+    const pending = [
+      ...(await ctx.db.query("hardware_commands").withIndex("by_status", (q) => q.eq("status", "generating")).take(50)),
+      ...(await ctx.db.query("hardware_commands").withIndex("by_status", (q) => q.eq("status", "pending")).take(50)),
+    ].filter((c) => c.test);
     for (const command of pending) {
       await ctx.db.delete(command._id);
     }
@@ -98,16 +100,7 @@ export const recordHeartbeat = internalMutation({
     uptimeMs: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("device_heartbeats")
-      .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
-      .unique();
-    const fields = { ...args, lastSeen: Date.now() };
-    if (existing) {
-      await ctx.db.patch(existing._id, fields);
-    } else {
-      await ctx.db.insert("device_heartbeats", fields);
-    }
+    await upsertHeartbeat(ctx, args);
   },
 });
 

@@ -10,12 +10,12 @@
 
 import type * as alerts from "../alerts.js";
 import type * as health from "../health.js";
+import type * as heartbeats from "../heartbeats.js";
 import type * as http from "../http.js";
 import type * as journals from "../journals.js";
 import type * as reminders from "../reminders.js";
 import type * as routines from "../routines.js";
 import type * as speaker from "../speaker.js";
-import type * as speakerNode from "../speakerNode.js";
 import type * as users from "../users.js";
 
 import type {
@@ -27,12 +27,12 @@ import type {
 declare const fullApi: ApiFromModules<{
   alerts: typeof alerts;
   health: typeof health;
+  heartbeats: typeof heartbeats;
   http: typeof http;
   journals: typeof journals;
   reminders: typeof reminders;
   routines: typeof routines;
   speaker: typeof speaker;
-  speakerNode: typeof speakerNode;
   users: typeof users;
 }>;
 
