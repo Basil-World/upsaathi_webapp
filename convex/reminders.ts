@@ -1,14 +1,15 @@
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
+import { queueSpeech } from "./speaker";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const getReminders = query({
   args: { type: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    let reminders = await ctx.db.query("reminders").collect();
-    if (args.type) {
-      reminders = reminders.filter(r => r.type === args.type);
-    }
-    return reminders;
+    const reminders = await ctx.db.query("reminders").order("desc").take(200);
+    return args.type ? reminders.filter((r) => r.type === args.type) : reminders;
   },
 });
 
@@ -20,39 +21,60 @@ export const addReminder = mutation({
     date: v.string(),
     type: v.string(),
     icon: v.string(),
+    // Computed in the browser from the picked date + time in the caregiver's timezone
+    fireAt: v.number(),
+    repeatDaily: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const reminderId = await ctx.db.insert("reminders", {
-      ...args,
-      isActive: true,
-    });
+    const title = args.title.trim();
+    if (!title) throw new Error("Reminder needs a title");
+
+    let fireAt = args.fireAt;
+    const now = Date.now();
+    if (fireAt <= now) {
+      if (!args.repeatDaily) throw new Error("That date and time has already passed");
+      fireAt += Math.ceil((now - fireAt) / DAY_MS) * DAY_MS;
+    }
+
+    const reminderId = await ctx.db.insert("reminders", { ...args, title, fireAt, isActive: true });
+    const scheduledJobId = await ctx.scheduler.runAt(fireAt, internal.reminders.fire, { reminderId });
+    await ctx.db.patch(reminderId, { scheduledJobId });
     return reminderId;
   },
 });
 
-export const triggerHardwareReminder = mutation({
-  args: {
-    title: v.string(),
-    time: v.string(),
-  },
+export const deleteReminder = mutation({
+  args: { id: v.id("reminders") },
   handler: async (ctx, args) => {
-    console.log(`⏰ REMINDER FIRED: "${args.title}" at ${args.time}! Sending to ESP32...`);
+    const reminder = await ctx.db.get(args.id);
+    if (!reminder) return;
+    if (reminder.scheduledJobId) await ctx.scheduler.cancel(reminder.scheduledJobId);
+    await ctx.db.delete(args.id);
+  },
+});
 
-    // 1. Insert alert for the UI Island
+// Runs on Convex's scheduler at reminder.fireAt — works with no browser open.
+export const fire = internalMutation({
+  args: { reminderId: v.id("reminders") },
+  handler: async (ctx, args) => {
+    const reminder = await ctx.db.get(args.reminderId);
+    if (!reminder || !reminder.isActive || reminder.fireAt === undefined) return;
+
+    const message = `It is ${reminder.time}, time for ${reminder.title}`;
     await ctx.db.insert("alerts", {
       type: "reminder",
-      message: `It is ${args.time}, time for ${args.title}`,
+      message,
       timestamp: Date.now(),
       resolved: false,
     });
-    
-    // 2. Insert command for ESP32
-    await ctx.db.insert("hardware_commands", {
-      action: "play_voice",
-      payload: `It is ${args.time}, time for ${args.title}`,
-      audio_url: "https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg", // Placeholder mock for testing
-      status: "pending",
-      timestamp: Date.now(),
-    });
+    await queueSpeech(ctx, { text: message, reminderId: reminder._id });
+
+    if (reminder.repeatDaily) {
+      const fireAt = reminder.fireAt + DAY_MS;
+      const scheduledJobId = await ctx.scheduler.runAt(fireAt, internal.reminders.fire, { reminderId: reminder._id });
+      await ctx.db.patch(reminder._id, { fireAt, scheduledJobId, lastFiredAt: Date.now() });
+    } else {
+      await ctx.db.patch(reminder._id, { isActive: false, scheduledJobId: undefined, lastFiredAt: Date.now() });
+    }
   },
 });

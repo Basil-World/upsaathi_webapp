@@ -1,23 +1,40 @@
 "use client";
 
 import React, { useState } from "react";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { Repeat, Trash2, X } from "lucide-react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+// "2026-10-10" -> "10 Oct, Sat"
+const displayDate = (iso: string) => {
+  const [year, month, day] = iso.split("-").map(Number);
+  const d = new Date(year, month - 1, day, 12);
+  return `${d.getDate()} ${d.toLocaleString("en-US", { month: "short" })}, ${d.toLocaleString("en-US", { weekday: "short" })}`;
+};
+
+// Absolute ms for the picked date + time in this browser's timezone
+const toFireAt = (iso: string, time: string) => {
+  const [year, month, day] = iso.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  return new Date(year, month - 1, day, hour, minute, 0, 0).getTime();
+};
+
+const emptyReminder = () => ({ title: "", time: "09:00", rawDate: todayIso(), icon: "🛒", repeatDaily: false });
 
 export default function RemindersPage() {
   const [activeTab, setActiveTab] = useState("Important");
   const [showAddModal, setShowAddModal] = useState(false);
-  const [newReminder, setNewReminder] = useState({
-    title: "",
-    time: "09:00",
-    date: "13 Feb, Mon",
-    rawDate: new Date().toISOString().split('T')[0],
-    icon: "🛒"
-  });
+  const [newReminder, setNewReminder] = useState(emptyReminder);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const reminders = useQuery(api.reminders.getReminders, { type: activeTab });
   const addReminder = useMutation(api.reminders.addReminder);
+  const deleteReminder = useMutation(api.reminders.deleteReminder);
 
   // Group dynamic reminders by date
   const groupedReminders = React.useMemo(() => {
@@ -36,24 +53,27 @@ export default function RemindersPage() {
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newReminder.title) return;
-    
-    await addReminder({
-      title: newReminder.title,
-      time: newReminder.time,
-      date: newReminder.date,
-      icon: newReminder.icon,
-      type: activeTab, // Add to current category
-    });
-    
+    if (!newReminder.title || !newReminder.rawDate) return;
+    setSaveError(null);
+
+    try {
+      await addReminder({
+        title: newReminder.title,
+        time: newReminder.time,
+        date: newReminder.repeatDaily ? "Every day" : displayDate(newReminder.rawDate),
+        icon: newReminder.icon,
+        type: activeTab, // Add to current category
+        fireAt: toFireAt(newReminder.rawDate, newReminder.time),
+        repeatDaily: newReminder.repeatDaily,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setSaveError(message.match(/Uncaught Error: (.*)/)?.[1] ?? message);
+      return;
+    }
+
     setShowAddModal(false);
-    setNewReminder({ 
-      title: "", 
-      time: "09:00", 
-      date: "13 Feb, Mon", 
-      rawDate: new Date().toISOString().split('T')[0],
-      icon: "🛒" 
-    });
+    setNewReminder(emptyReminder());
   };
 
   return (
@@ -112,17 +132,27 @@ export default function RemindersPage() {
               <h2 style={{ fontSize: "0.95rem", fontWeight: 600, color: "#333", margin: "0 0 12px 0" }}>{group.date}</h2>
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 {group.items.map(item => (
-                  <div key={item._id} style={{ backgroundColor: "#F9FAFB", borderRadius: "20px", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer" }}>
+                  <div key={item._id} style={{ backgroundColor: "#F9FAFB", borderRadius: "20px", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", opacity: item.isActive ? 1 : 0.55 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
                       <div style={{ fontSize: "1.5rem", width: "40px", height: "40px", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", borderRadius: "12px", boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}>
                         {item.icon}
                       </div>
                       <div>
                         <h3 style={{ margin: "0 0 4px 0", fontSize: "1rem", fontWeight: 600, color: "#111" }}>{item.title}</h3>
-                        <p style={{ margin: 0, fontSize: "0.85rem", color: "#9CA3AF", fontWeight: 500 }}>{item.time}</p>
+                        <p style={{ margin: 0, fontSize: "0.85rem", color: "#9CA3AF", fontWeight: 500, display: "flex", alignItems: "center", gap: "4px" }}>
+                          {item.time}
+                          {item.repeatDaily && <Repeat size={12} aria-label="Repeats daily" />}
+                          {!item.isActive && " · done"}
+                        </p>
                       </div>
                     </div>
-                    <ChevronRight size={20} color="#9CA3AF" />
+                    <button
+                      onClick={() => void deleteReminder({ id: item._id })}
+                      aria-label={`Delete ${item.title}`}
+                      style={{ background: "none", border: "none", cursor: "pointer", color: "#9CA3AF", padding: "4px" }}
+                    >
+                      <Trash2 size={18} />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -135,7 +165,7 @@ export default function RemindersPage() {
       {showAddModal && (
         <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: "20px" }}>
           <div style={{ backgroundColor: "#FFF", borderRadius: "24px", padding: "24px", width: "100%", maxWidth: "400px", position: "relative" }}>
-            <button onClick={() => setShowAddModal(false)} style={{ position: "absolute", top: "20px", right: "20px", background: "none", border: "none", cursor: "pointer", color: "#666" }}>
+            <button onClick={() => { setShowAddModal(false); setSaveError(null); }} style={{ position: "absolute", top: "20px", right: "20px", background: "none", border: "none", cursor: "pointer", color: "#666" }}>
               <X size={24} />
             </button>
             <h2 style={{ margin: "0 0 20px 0", fontSize: "1.25rem", color: "#111" }}>New {activeTab} Reminder</h2>
@@ -169,24 +199,9 @@ export default function RemindersPage() {
                   <input 
                     type="date" 
                     value={newReminder.rawDate}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (!val) {
-                        setNewReminder({...newReminder, rawDate: ""});
-                        return;
-                      }
-                      // Parse ignoring timezones by splitting and creating date at noon
-                      const [year, monthNum, dayNum] = val.split('-');
-                      const d = new Date(Number(year), Number(monthNum) - 1, Number(dayNum), 12, 0, 0);
-                      const day = d.getDate();
-                      const month = d.toLocaleString('en-US', { month: 'short' });
-                      const weekday = d.toLocaleString('en-US', { weekday: 'short' });
-                      setNewReminder({
-                        ...newReminder, 
-                        rawDate: val,
-                        date: `${day} ${month}, ${weekday}`
-                      });
-                    }}
+                    min={todayIso()}
+                    disabled={newReminder.repeatDaily}
+                    onChange={(e) => setNewReminder({ ...newReminder, rawDate: e.target.value })}
                     style={{ width: "100%", padding: "12px", borderRadius: "12px", border: "1px solid #E5E7EB", fontSize: "1rem", fontFamily: "sans-serif" }}
                     required
                   />
@@ -204,6 +219,17 @@ export default function RemindersPage() {
                   required
                 />
               </div>
+
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.9rem", color: "#333" }}>
+                <input
+                  type="checkbox"
+                  checked={newReminder.repeatDaily}
+                  onChange={(e) => setNewReminder({ ...newReminder, repeatDaily: e.target.checked })}
+                />
+                Repeat every day
+              </label>
+
+              {saveError && <p style={{ margin: 0, color: "#DC2626", fontSize: "0.85rem" }}>{saveError}</p>}
 
               <button type="submit" style={{ width: "100%", padding: "14px", backgroundColor: "#BEF264", color: "#111", border: "none", borderRadius: "16px", fontSize: "1rem", fontWeight: 600, cursor: "pointer", marginTop: "8px" }}>
                 Save Reminder

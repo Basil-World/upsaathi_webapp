@@ -324,3 +324,20 @@
   gap: 6px;
   font-size: 0.85rem;
 }
+.speakForm {
+  display: flex;
+  gap: 6px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.speakInput {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--s-border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 5px 10px;
+}

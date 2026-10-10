@@ -11,7 +11,7 @@ export default function AlertsPage() {
   const [isExpanded, setIsExpanded] = useState(false);
   const alerts = useQuery(api.alerts.getAlerts);
 
-  const displayedAlerts = alerts ? (isExpanded ? alerts : alerts.slice(0, 5)) : undefined;
+  const displayedAlerts = alerts ? (isExpanded ? alerts : alerts.slice(0, 5)) : [];
 
   return (
     <div style={{ padding: "20px", paddingBottom: "100px", minHeight: "100vh", backgroundColor: "var(--bg-main)" }}>
