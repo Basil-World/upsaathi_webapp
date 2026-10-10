@@ -44,7 +44,7 @@ Reminders page ──addReminder──▶ Convex reminders row + scheduler.runAt
 2. Under **Access Management**, create two credentials: one for Convex (publish) and one for the teddy (subscribe).
 
 ### 3. Convex environment variables
-Go to Dashboard → `energized-donkey-138` → Settings → Environment Variables:
+Go to Dashboard → `intent-schnauzer-31` → Settings → Environment Variables:
 
 | Name | Value |
 | --- | --- |

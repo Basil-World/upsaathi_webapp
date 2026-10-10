@@ -10,7 +10,7 @@
 #define MQTT_PASSWORD "change-me"
 #define MQTT_TOPIC    "upsaathi/teddy/reminders"
 
-#define CONVEX_SITE_URL "https://energized-donkey-138.convex.site"
+#define CONVEX_SITE_URL "https://intent-schnauzer-31.convex.site"
 
 // HiveMQ Cloud uses Let's Encrypt: ISRG Root X1
 static const char HIVEMQ_ROOT_CA[] = R"EOF(
