@@ -22,7 +22,7 @@ import {
 import styles from "./status.module.css";
 
 const AUTO_REFRESH_MS = 20_000;
-const DEVICE_FRESH_MS = 15_000; // ESP32 polls every few seconds; older than this = offline
+const DEVICE_FRESH_MS = 25_000; // teddy polls every 10s; allow one missed poll before warning
 const DEVICE_STALE_MS = 60_000;
 const STUCK_COMMAND_MS = 30_000;
 const SPEAKER_TIMEOUT_MS = 15_000; // speech generation
