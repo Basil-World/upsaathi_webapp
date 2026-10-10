@@ -1,0 +1,65 @@
+name: Deploy Convex (dev)
+
+# Deploys convex/ to the dev deployment (dev/create-labs, intent-schnauzer-31).
+# Needs repo secret CONVEX_DEPLOY_KEY = a deploy key for that deployment
+# (Convex dashboard -> intent-schnauzer-31 -> Settings -> URL & Deploy Key).
+on:
+  push:
+    branches: [claude/admiring-faraday-ub7dp2]
+    paths:
+      - "convex/**"
+      - "convex.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/convex-deploy-dev.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: convex-deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED_CONVEX_URL: https://intent-schnauzer-31.convex.cloud
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check deploy key secret
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          if [ -z "$CONVEX_DEPLOY_KEY" ]; then
+            echo "::error::Repository secret CONVEX_DEPLOY_KEY is not set (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Typecheck Convex functions
+        run: npx tsc --noEmit -p convex
+
+      # --cmd runs before anything is pushed; if the key points anywhere other
+      # than the dev deployment (e.g. production), the deploy stops here.
+      - name: Deploy to intent-schnauzer-31 (dev only)
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: >
+          npx convex deploy
+          --typecheck enable
+          --message "GitHub Actions ${{ github.sha }}"
+          --cmd-url-env-var-name TARGET_CONVEX_URL
+          --cmd 'node -e "const t=process.env.TARGET_CONVEX_URL,e=process.env.EXPECTED_CONVEX_URL;if(t!==e){console.error(\"Refusing to deploy: key targets \"+t+\", expected \"+e);process.exit(1)}console.log(\"Target OK: \"+t)"'
+
+      - name: Smoke test HTTP actions
+        run: curl -fsS https://intent-schnauzer-31.convex.site/api/health
