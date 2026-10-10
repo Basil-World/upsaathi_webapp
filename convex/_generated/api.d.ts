@@ -10,6 +10,7 @@
 
 import type * as alerts from "../alerts.js";
 import type * as hardware from "../hardware.js";
+import type * as health from "../health.js";
 import type * as http from "../http.js";
 import type * as journals from "../journals.js";
 import type * as reminders from "../reminders.js";
@@ -25,6 +26,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   alerts: typeof alerts;
   hardware: typeof hardware;
+  health: typeof health;
   http: typeof http;
   journals: typeof journals;
   reminders: typeof reminders;
