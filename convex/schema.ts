@@ -33,7 +33,18 @@ export default defineSchema({
     audio_url: v.optional(v.string()), // URL to the WAV file for TTS
     status: v.string(), // 'pending', 'sent'
     timestamp: v.number(),
+    test: v.optional(v.boolean()), // true for status-dashboard speaker tests
+    sentAt: v.optional(v.number()), // when the ESP32 picked it up
+    ackedAt: v.optional(v.number()), // when the ESP32 confirmed playback
   }),
+  device_heartbeats: defineTable({
+    deviceId: v.string(), // e.g., 'teddy-esp32'
+    lastSeen: v.number(),
+    source: v.string(), // 'hardware-sync' (poll) or 'heartbeat' (explicit ping)
+    rssi: v.optional(v.number()),
+    firmware: v.optional(v.string()),
+    uptimeMs: v.optional(v.number()),
+  }).index("by_deviceId", ["deviceId"]),
   users: defineTable({
     name: v.string(),
     email: v.string(),

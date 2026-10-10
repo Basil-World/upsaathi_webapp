@@ -14,6 +14,6 @@ export const getPendingCommands = query({
 export const markCommandSent = mutation({
   args: { id: v.id("hardware_commands") },
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.id, { status: "sent" });
+    await ctx.db.patch(args.id, { status: "sent", sentAt: Date.now() });
   },
 });
