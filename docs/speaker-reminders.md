@@ -13,7 +13,7 @@ Reminders page ──addReminder──▶ Convex reminders row + scheduler.runAt
                           Google Cloud TTS (LINEAR16, 16 kHz mono) ──▶ WAV in Convex storage
                                                   │                     status: pending, audio_url set
                                                   ▼
-                          MQTT publish (QoS 1) to HiveMQ Cloud          status: sent
+                          MQTT publish (QoS 1) to EMQX Cloud          status: sent
                           topic upsaathi/teddy/reminders
                                                   ▼
                           ESP32 downloads + plays WAV ──▶ POST /api/hardware-ack   ackedAt set
@@ -39,9 +39,10 @@ Reminders page ──addReminder──▶ Convex reminders row + scheduler.runAt
 1. In Google Cloud Console, create or pick a project and enable **Cloud Text-to-Speech API**.
 2. Go to **APIs & Services → Credentials → Create credentials → API key**. Restrict the key to the Text-to-Speech API.
 
-### 2. HiveMQ Cloud (free Serverless cluster)
-1. Create a cluster at console.hivemq.cloud and note its host (`xxxx.s1.eu.hivemq.cloud`).
-2. Under **Access Management**, create two credentials: one for Convex (publish) and one for the teddy (subscribe).
+### 2. EMQX Cloud Serverless (free monthly quota)
+1. Create a Serverless deployment at cloud-intl.emqx.com and note its **Address** on the Overview page
+   (e.g. `xxxx.ala.asia-southeast1.emqxsl.com`, MQTT over TLS port 8883).
+2. Under **Access Control → Authentication**, create two credentials: one for Convex and one for the teddy.
 
 ### 3. Convex environment variables
 Go to Dashboard → `intent-schnauzer-31` → Settings → Environment Variables:
@@ -49,7 +50,7 @@ Go to Dashboard → `intent-schnauzer-31` → Settings → Environment Variables
 | Name | Value |
 | --- | --- |
 | `GOOGLE_TTS_API_KEY` | key from step 1 |
-| `MQTT_URL` | `mqtts://<cluster-host>:8883` |
+| `MQTT_URL` | `mqtts://<emqx-address>:8883` |
 | `MQTT_USERNAME` / `MQTT_PASSWORD` | Convex credential from step 2 |
 | `GOOGLE_TTS_LANGUAGE` (optional) | `en-IN` (default), `hi-IN`, `ml-IN` |
 | `GOOGLE_TTS_VOICE` (optional) | e.g. `en-IN-Wavenet-D` |
@@ -58,7 +59,7 @@ Go to Dashboard → `intent-schnauzer-31` → Settings → Environment Variables
 ### 4. Teddy firmware
 `firmware/teddy_speaker/` is a reference sketch for ESP32 (Arduino core 3.x) with an I2S amp such as the MAX98357A
 (BCLK 26, LRC 25, DIN 22). Install **PubSubClient** and **ArduinoJson** (v7), copy `secrets.example.h` to `secrets.h`,
-fill it in with the teddy's HiveMQ credential, then flash it.
+fill it in with the teddy's EMQX credential, then flash it.
 
 ## Test it
 Open `/status`, type a message in **Speak a message**, and press **Speak**. The row moves from generating

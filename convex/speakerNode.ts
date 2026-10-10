@@ -9,8 +9,8 @@ import mqtt from "mqtt";
 //   GOOGLE_TTS_API_KEY   Google Cloud API key with the Text-to-Speech API enabled (required)
 //   GOOGLE_TTS_LANGUAGE  e.g. en-IN (default), hi-IN, ml-IN
 //   GOOGLE_TTS_VOICE     optional voice name, e.g. en-IN-Wavenet-D
-//   MQTT_URL             e.g. mqtts://<cluster>.s1.eu.hivemq.cloud:8883 (required)
-//   MQTT_USERNAME / MQTT_PASSWORD   HiveMQ Cloud access credentials (required)
+//   MQTT_URL             e.g. mqtts://<deployment>.emqxsl.com:8883 (required)
+//   MQTT_USERNAME / MQTT_PASSWORD   EMQX Cloud authentication credentials (required)
 //   MQTT_TOPIC           default upsaathi/teddy/reminders
 
 const SAMPLE_RATE = 16000; // 16 kHz mono 16-bit: small files, easy for the ESP32 I2S DAC
