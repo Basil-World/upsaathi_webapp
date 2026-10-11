@@ -38,14 +38,14 @@ export default defineSchema({
     payload: v.string(), // text that is spoken, e.g. 'It is 13:30, time for food'
     audio_url: v.optional(v.string()), // Convex storage URL of the generated WAV
     audioStorageId: v.optional(v.id("_storage")),
-    // 'generating' (TTS running) -> 'pending' (WAV stored, publishing)
-    // -> 'sent' (MQTT broker accepted it) ; or 'failed' (see error)
+    // 'generating' (TTS running) -> 'pending' (WAV stored, waiting for the teddy)
+    // -> 'sent' (teddy fetched it) ; or 'failed' (see error) / 'expired' (never fetched)
     status: v.string(),
     error: v.optional(v.string()),
     timestamp: v.number(),
     reminderId: v.optional(v.id("reminders")),
     test: v.optional(v.boolean()), // true for status-dashboard speaker tests
-    sentAt: v.optional(v.number()), // when the broker accepted the MQTT message
+    sentAt: v.optional(v.number()), // when the teddy fetched it via /api/hardware-sync
     ackedAt: v.optional(v.number()), // when the ESP32 confirmed playback
   }).index("by_status", ["status"]),
   device_heartbeats: defineTable({
