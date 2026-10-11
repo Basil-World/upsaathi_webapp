@@ -55,12 +55,14 @@ export const recordCry = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     if (!args.test) {
-      const open = await ctx.db
+      // Newest open real episode; skip /status test alerts so they never split an episode
+      const recentOpen = await ctx.db
         .query("alerts")
         .withIndex("by_type_and_resolved", (q) => q.eq("type", "cry_detection").eq("resolved", false))
         .order("desc")
-        .first();
-      if (open && !open.test && now - (open.lastDetectedAt ?? open.timestamp) < CRY_EPISODE_GAP_MS) {
+        .take(10);
+      const open = recentOpen.find((a) => !a.test);
+      if (open && now - (open.lastDetectedAt ?? open.timestamp) < CRY_EPISODE_GAP_MS) {
         await ctx.db.patch(open._id, {
           count: (open.count ?? 1) + 1,
           lastDetectedAt: now,
