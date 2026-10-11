@@ -54,7 +54,7 @@
 
 static const char *BASE_URL = "https://intent-schnauzer-31.convex.site";
 static const char *DEVICE_ID = "teddy-esp32";
-static const char *FW_VERSION = "speaker-2.1.2";
+static const char *FW_VERSION = "speaker-2.1.3";
 static const uint32_t POLL_INTERVAL_MS = 10000;
 static const uint32_t RETRY_INTERVAL_MS = 5000;
 static const uint32_t CRY_COOLDOWN_MS = 30000;
@@ -102,7 +102,7 @@ static void net_task(void *arg);
 static std::atomic<bool> audioPlaying(false), networkBusy(false);
 static std::atomic<bool> classifierResetPending(true), cryPending(false);
 static std::atomic<uint32_t> mutedUntil(0), captureDrops(0);
-static std::atomic<float> volume_level(0.6f);
+static std::atomic<float> volume_level(1.2f);   // max allowed; use 1.0f if it sounds distorted
 static TaskHandle_t captureTaskHandle = nullptr, netTaskHandle = nullptr;
 static SemaphoreHandle_t classifierMutex = nullptr;
 static QueueHandle_t freeBuffers = nullptr, readyBuffers = nullptr;
@@ -408,7 +408,7 @@ static void configureHttp(HTTPClient &http, WiFiClientSecure &client) {
   http.setReuse(false);
   http.setConnectTimeout(HTTP_TIMEOUT_MS);
   http.setTimeout(HTTP_TIMEOUT_MS);
-  http.setUserAgent("UP-Saathi/2.1.2 ESP32");
+  http.setUserAgent("UP-Saathi/2.1.3 ESP32");
 }
 static void logHttpFailure(const char *operation, int code, HTTPClient &http, WiFiClientSecure &client) {
   Serial.printf("[NET t=%lu] %s failed: %d (%s), wifi=%d RSSI=%d\n",
