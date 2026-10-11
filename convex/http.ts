@@ -1,37 +1,44 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { api, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 
 const http = httpRouter();
 
+const STATUS_TEST_PREFIX = "[STATUS TEST]";
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+  const raw = await request.text();
+  console.log(`${new URL(request.url).pathname} body: ${raw.slice(0, 500)}`);
+  try {
+    const body: unknown = JSON.parse(raw);
+    return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  } catch {
+    return {}; // Missing or invalid JSON still counts as a detection
+  }
+}
+
+// Teddy (Edge Impulse cry model): POST {"message"?: string, "confidence"?: 0..1}
 http.route({
   path: "/api/cry-detected",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    // Log the raw incoming request so we can see if it reached Convex
-    const rawBody = await request.clone().text();
-    console.log("🔥 INCOMING HARDWARE REQUEST 🔥:", rawBody);
-    
-    let message = "Cry detected via Edge Impulse!";
-    try {
-      const body = await request.json();
-      if (body.message) {
-        message = body.message;
-      }
-    } catch (e) {
-      // Ignored if they don't send valid JSON
-    }
+    const body = await readJsonBody(request);
+    const message =
+      typeof body.message === "string" && body.message.trim() ? body.message.trim().slice(0, 200) : "Cry detected";
+    const confidence =
+      typeof body.confidence === "number" && Number.isFinite(body.confidence)
+        ? Math.min(1, Math.max(0, body.confidence))
+        : undefined;
 
-    await ctx.runMutation(api.alerts.addAlert, {
-      type: "cry_detection",
-      message: message,
+    const result = await ctx.runMutation(internal.alerts.recordCry, {
+      message,
+      confidence,
+      test: message.startsWith(STATUS_TEST_PREFIX) || undefined,
     });
 
-    return new Response(JSON.stringify({ success: true }), {
+    return new Response(JSON.stringify({ success: true, ...result }), {
       status: 200,
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
     });
   }),
 });
@@ -40,30 +47,25 @@ http.route({
   path: "/api/fall-detected",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const rawBody = await request.clone().text();
-    console.log("💥 INCOMING FALL DETECTION REQUEST 💥:", rawBody);
-    
-    let payload: any = {
-      type: "fall_detection",
-      message: "Fall detected by hardware!",
-    };
-    try {
-      const body = await request.json();
-      if (body.message) {
-        payload.message = body.message;
-      }
-      if (typeof body.accelDeviation === "number") payload.accelDeviation = body.accelDeviation;
-      if (typeof body.gyroMagnitude === "number") payload.gyroMagnitude = body.gyroMagnitude;
-      if (typeof body.freefallDetected === "boolean") payload.freefallDetected = body.freefallDetected;
-    } catch (e) {}
+    const body = await readJsonBody(request);
+    const message =
+      typeof body.message === "string" && body.message.trim()
+        ? body.message.trim().slice(0, 200)
+        : "Fall detected by hardware!";
+    const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 
-    await ctx.runMutation(api.alerts.addAlert, payload);
+    await ctx.runMutation(internal.alerts.recordAlert, {
+      type: "fall_detection",
+      message,
+      accelDeviation: num(body.accelDeviation),
+      gyroMagnitude: num(body.gyroMagnitude),
+      freefallDetected: typeof body.freefallDetected === "boolean" ? body.freefallDetected : undefined,
+      test: message.startsWith(STATUS_TEST_PREFIX) || undefined,
+    });
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200,
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
     });
   }),
 });

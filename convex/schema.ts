@@ -32,7 +32,17 @@ export default defineSchema({
     accelDeviation: v.optional(v.number()),
     gyroMagnitude: v.optional(v.number()),
     freefallDetected: v.optional(v.boolean()),
-  }),
+    // Cry episodes: repeated detections close together update one alert
+    // instead of creating a new one every 30 s.
+    count: v.optional(v.number()), // detections in this episode
+    lastDetectedAt: v.optional(v.number()),
+    confidence: v.optional(v.number()), // highest model score seen, 0..1
+    resolvedAt: v.optional(v.number()),
+    test: v.optional(v.boolean()), // simulated by the /status dashboard
+  })
+    .index("by_resolved", ["resolved"])
+    .index("by_type", ["type"])
+    .index("by_type_and_resolved", ["type", "resolved"]),
   hardware_commands: defineTable({
     action: v.string(), // 'play_voice'
     payload: v.string(), // text that is spoken, e.g. 'It is 13:30, time for food'

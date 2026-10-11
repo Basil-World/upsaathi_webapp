@@ -5,11 +5,16 @@ import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { Bell, Activity, ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { alertRoute, alertTitle, formatWhen, lastSeenAt, useNow } from "@/utils/alertDisplay";
+
+const ALERT_COLORS: Record<string, string> = { fall_detection: "#F59E0B", reminder: "#65A30D" };
+const alertColor = (type: string) => ALERT_COLORS[type] ?? "#EF4444";
 
 export default function AlertsPage() {
   const router = useRouter();
   const [isExpanded, setIsExpanded] = useState(false);
   const alerts = useQuery(api.alerts.getAlerts);
+  const now = useNow(30_000);
 
   const displayedAlerts = alerts ? (isExpanded ? alerts : alerts.slice(0, 5)) : [];
 
@@ -47,10 +52,7 @@ export default function AlertsPage() {
             {displayedAlerts.map((alert) => (
               <div
                 key={alert._id}
-                onClick={() => {
-                  if (alert.type === "fall_detection") router.push("/fall-detection");
-                  else router.push("/cry-detection");
-                }}
+                onClick={() => router.push(alertRoute(alert.type))}
                 style={{
                   backgroundColor: "var(--card-bg)",
                   borderRadius: "20px",
@@ -59,29 +61,31 @@ export default function AlertsPage() {
                   alignItems: "center",
                   justifyContent: "space-between",
                   boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
-                  borderLeft: `4px solid ${alert.type === "fall_detection" ? "#F59E0B" : "#EF4444"}`,
+                  borderLeft: `4px solid ${alertColor(alert.type)}`,
                   cursor: "pointer"
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                   <div style={{ 
-                    backgroundColor: alert.type === "fall_detection" ? "rgba(245, 158, 11, 0.1)" : "rgba(239, 68, 68, 0.1)", 
+                    backgroundColor: `${alertColor(alert.type)}1a`, 
                     padding: "10px", 
                     borderRadius: "50%" 
                   }}>
-                    <Activity size={20} color={alert.type === "fall_detection" ? "#F59E0B" : "#EF4444"} />
+                    <Activity size={20} color={alertColor(alert.type)} />
                   </div>
                   <div>
                     <h3 style={{ margin: "0 0 4px 0", fontSize: "1rem", color: "var(--text-main)" }}>
-                      {alert.type === "fall_detection" ? "Fall Detected" : "Cry Detected"}
+                      {alertTitle(alert.type)}
                     </h3>
                     <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                      {alert.message}
+                      {alert.type === "cry_detection"
+                        ? (alert.count ?? 1) > 1 ? `Heard ${alert.count} times` : "Heard once"
+                        : alert.message}
                     </p>
                   </div>
                 </div>
                 <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                  {new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {formatWhen(lastSeenAt(alert), now)}
                 </span>
               </div>
             ))}
