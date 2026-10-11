@@ -25,10 +25,9 @@ export const getSystemStatus = query({
       null,
     );
 
-    const unresolvedAlerts = await ctx.db
-      .query("alerts")
-      .filter((q) => q.eq(q.field("resolved"), false))
-      .take(100);
+    const unresolvedAlerts = (
+      await ctx.db.query("alerts").withIndex("by_resolved", (q) => q.eq("resolved", false)).take(100)
+    ).filter((a) => !a.test);
 
     const latestAlert = await ctx.db.query("alerts").order("desc").first();
 
