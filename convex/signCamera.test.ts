@@ -48,7 +48,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const upload = (t: ReturnType<typeof convexTest>, headers: Record<string, string>, body: Uint8Array = JPEG) =>
+const upload = (t: ReturnType<typeof convexTest>, headers: Record<string, string>, body: BodyInit = JPEG) =>
   t.fetch("/api/camera-snapshot", {
     method: "POST",
     headers: { "Content-Type": "image/jpeg", "x-device-id": "teddy-001", ...headers },
