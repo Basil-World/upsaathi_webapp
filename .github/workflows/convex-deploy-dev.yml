@@ -11,6 +11,7 @@ on:
       - "convex.json"
       - "package.json"
       - "package-lock.json"
+      - "vitest.config.mts"
       - ".github/workflows/convex-deploy-dev.yml"
   workflow_dispatch:
 
@@ -48,6 +49,9 @@ jobs:
 
       - name: Typecheck Convex functions
         run: npx tsc --noEmit -p convex
+
+      - name: Backend tests (convex-test, in-memory)
+        run: npm test
 
       # --cmd runs before anything is pushed; if the key points anywhere other
       # than the dev deployment (e.g. production), the deploy stops here.
