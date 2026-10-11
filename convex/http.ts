@@ -70,6 +70,53 @@ http.route({
   }),
 });
 
+// ESP32-CAM: one JPEG per request, raw body, Content-Type: image/jpeg.
+// Headers: x-device-id (required), x-sequence-id (sequence_id from the trigger),
+// x-frame-index (1..N), x-frame-count (N), x-upload-token (if CAMERA_UPLOAD_TOKEN is set).
+const MAX_JPEG_BYTES = 1_500_000;
+const intHeader = (request: Request, name: string) => {
+  const n = Number(request.headers.get(name));
+  return request.headers.has(name) && Number.isInteger(n) && n > 0 ? n : undefined;
+};
+
+http.route({
+  path: "/api/camera-snapshot",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const json = (body: unknown, status: number) =>
+      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+    const uploadToken = process.env.CAMERA_UPLOAD_TOKEN;
+    if (uploadToken && request.headers.get("x-upload-token") !== uploadToken) {
+      return json({ success: false, error: "invalid upload token" }, 401);
+    }
+    const deviceId = request.headers.get("x-device-id")?.trim().slice(0, 64);
+    if (!deviceId) return json({ success: false, error: "missing x-device-id" }, 400);
+
+    const bytes = await request.arrayBuffer();
+    const head = new Uint8Array(bytes, 0, Math.min(3, bytes.byteLength));
+    if (bytes.byteLength < 100 || head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) {
+      return json({ success: false, error: "body is not a JPEG" }, 415);
+    }
+    if (bytes.byteLength > MAX_JPEG_BYTES) return json({ success: false, error: "image too large" }, 413);
+
+    const storageId = await ctx.storage.store(new Blob([bytes], { type: "image/jpeg" }));
+    const result = await ctx.runMutation(internal.signCamera.addFrame, {
+      deviceId,
+      storageId,
+      size: bytes.byteLength,
+      sequenceId: request.headers.get("x-sequence-id")?.trim() || undefined,
+      index: intHeader(request, "x-frame-index"),
+      total: intHeader(request, "x-frame-count"),
+    });
+    if (!result) {
+      await ctx.storage.delete(storageId);
+      return json({ success: false, error: "sequence closed, unknown or duplicate frame" }, 409);
+    }
+    return json({ success: true, ...result }, 200);
+  }),
+});
+
 http.route({
   path: "/api/hardware-sync",
   method: "GET",

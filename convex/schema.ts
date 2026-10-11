@@ -58,6 +58,40 @@ export default defineSchema({
     sentAt: v.optional(v.number()), // when the teddy fetched it via /api/hardware-sync
     ackedAt: v.optional(v.number()), // when the ESP32 confirmed playback
   }).index("by_status", ["status"]),
+  // ESP32-CAM sign reading: one row per photo sequence.
+  // triggering -> waiting_photos -> collecting -> recognizing -> done | failed
+  sign_captures: defineTable({
+    deviceId: v.string(), // camera's x-device-id, e.g. 'teddy-001'
+    source: v.string(), // 'app' (Read sign button) or 'camera' (photos arrived without an app request)
+    status: v.string(),
+    requestedFrames: v.number(),
+    intervalMs: v.number(),
+    frames: v.array(
+      v.object({
+        storageId: v.id("_storage"),
+        index: v.number(),
+        size: v.number(),
+        receivedAt: v.number(),
+      }),
+    ),
+    createdAt: v.number(),
+    triggeredAt: v.optional(v.number()),
+    firstFrameAt: v.optional(v.number()),
+    finishedAt: v.optional(v.number()),
+    sign: v.optional(v.string()), // recognised sign, e.g. 'Hello'
+    mlName: v.optional(v.string()),
+    confidence: v.optional(v.number()),
+    votes: v.optional(v.number()),
+    framesWithHand: v.optional(v.number()),
+    reason: v.optional(v.string()), // why nothing was recognised
+    perFrame: v.optional(
+      v.array(v.object({ handFound: v.boolean(), sign: v.optional(v.string()), confidence: v.number() })),
+    ),
+    error: v.optional(v.string()),
+    speechCommandId: v.optional(v.id("hardware_commands")),
+  })
+    .index("by_createdAt", ["createdAt"])
+    .index("by_deviceId_and_createdAt", ["deviceId", "createdAt"]),
   device_heartbeats: defineTable({
     deviceId: v.string(), // e.g., 'teddy-esp32'
     lastSeen: v.number(),

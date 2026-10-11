@@ -211,6 +211,10 @@ export default function SignToSpeechPage() {
           <span style={{ fontWeight: 600 }}>{t('nav.back')}</span>
         </Link>
         
+        <Link href="/teddy-sign" style={{ color: "white", textDecoration: "none", display: "flex", alignItems: "center", gap: "6px", background: "rgba(0,0,0,0.5)", borderRadius: "20px", padding: "6px 12px", fontSize: "0.875rem", fontWeight: 600 }}>
+          <Camera size={16} /> Teddy camera
+        </Link>
+
         {/* Mode Toggle */}
         <div style={{ display: "flex", background: "rgba(0,0,0,0.5)", borderRadius: "20px", padding: "4px" }}>
           <button 
