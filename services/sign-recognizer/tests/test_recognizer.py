@@ -125,3 +125,14 @@ def test_no_hand_reports_reason(recognizer):
     blank = cv2.imencode(".jpg", np.full((240, 320, 3), 200, np.uint8))[1].tobytes()
     result = recognizer.recognize([blank] * 3)
     assert result.sign is None and result.reason == "no hand found in any photo"
+
+
+def test_esp32cam_victory_is_not_three_or_four(clf):
+    """First live ESP32-CAM test: overall shape put three/four/victory within 0.03 of
+    each other and 'three' won. Folded ring + little finger must rule them out."""
+    import json
+    import os
+    data = json.load(open(os.path.join(os.path.dirname(__file__), "esp32cam_victory_landmarks.json")))
+    results = [clf.classify(lm, data["aspect"]) for lm in data["frames"].values()]
+    assert [r.sign for r in results] == ["victory"] * len(results)
+    assert clf.vote(results).sign == "victory"

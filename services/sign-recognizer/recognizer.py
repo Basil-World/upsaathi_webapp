@@ -39,6 +39,10 @@ TEMPLATE_ASPECT = float(os.environ.get("TEMPLATE_ASPECT", 16 / 9))
 MAX_TILT_DEG = 35.0  # camera/hand tilt that is corrected
 DISTANCE_THRESHOLD = float(os.environ.get("SIGN_DISTANCE_THRESHOLD", 0.35))  # mean landmark distance, palm lengths
 AMBIGUITY_MARGIN = 0.03  # runner-up this close to the best -> confidence reduced
+# Added to the distance for each finger that is clearly extended in the photo but
+# clearly folded in the template (or the reverse). Without it, signs that differ by
+# one finger (victory / three / four) score almost the same on overall shape.
+FINGER_PENALTY = 0.12
 
 
 @dataclass
@@ -49,6 +53,7 @@ class Sign:
     emoji: str
     points: list[Point]  # normalized: wrist at origin, palm length 1
     angle: float  # direction of the palm vector (wrist -> middle MCP), radians
+    fingers: tuple[int, ...] = ()  # finger_states(): thumb..pinky, 1 extended / -1 folded / 0 unclear
 
 
 @dataclass
@@ -138,6 +143,34 @@ def mean_distance(a: Sequence[Point], b: Sequence[Point]) -> float:
     return sum(math.hypot(ax - bx, ay - by) for (ax, ay), (bx, by) in zip(a, b)) / len(a)
 
 
+# (tip, pip, mcp) landmark indices, thumb first
+_FINGERS = ((4, 3, 2), (8, 6, 5), (12, 10, 9), (16, 14, 13), (20, 18, 17))
+
+
+def finger_states(points: Sequence[Point]) -> tuple[int, ...]:
+    """1 = extended, -1 = folded, 0 = unclear, for thumb, index, middle, ring, pinky.
+
+    A finger is extended when its tip is clearly farther from the wrist than its
+    middle joint. The thumb is extended when its tip is clearly farther from the
+    pinky base than its own middle joint. Rotation, scale and mirror invariant."""
+    def d(a: Point, b: Point) -> float:
+        return math.hypot(a[0] - b[0], a[1] - b[1])
+
+    out = []
+    for i, (tip, pip, _mcp) in enumerate(_FINGERS):
+        if i == 0:
+            ratio = d(points[tip], points[17]) / max(d(points[pip], points[17]), 1e-6)
+            out.append(1 if ratio >= 1.1 else -1 if ratio <= 0.65 else 0)
+        else:
+            ratio = d(points[tip], points[0]) / max(d(points[pip], points[0]), 1e-6)
+            out.append(1 if ratio >= 1.15 else -1 if ratio <= 0.95 else 0)
+    return tuple(out)
+
+
+def finger_mismatches(a: Sequence[int], b: Sequence[int]) -> int:
+    return sum(1 for x, y in zip(a, b) if x * y == -1)
+
+
 # ─── classifier ──────────────────────────────────────────────────────────────
 
 class SignClassifier:
@@ -157,6 +190,7 @@ class SignClassifier:
                 emoji=s.get("emoji") or "",
                 points=points,
                 angle=angle,
+                fingers=finger_states(points),
             ))
         if not self.signs:
             raise ValueError("no usable sign templates")
@@ -173,11 +207,13 @@ class SignClassifier:
     def classify(self, landmarks: Sequence[dict], image_aspect: float) -> FrameResult:
         """Classify one hand. landmarks: 21 MediaPipe points (x,y in 0..1)."""
         raw = to_pixel_space(landmarks, image_aspect)
+        live_fingers = finger_states(raw)
         best: dict[str, tuple[float, bool]] = {}  # sign name -> (distance, mirrored)
         for mirror in (False, True):
             live, live_angle = normalize(raw, mirror=mirror)
             for sign in self.signs:
                 d = mean_distance(rotate(live, tilt_between(live_angle, sign.angle)), sign.points)
+                d += FINGER_PENALTY * finger_mismatches(live_fingers, sign.fingers)
                 if sign.name not in best or d < best[sign.name][0]:
                     best[sign.name] = (d, mirror)
         ranked = sorted(best.items(), key=lambda kv: kv[1][0])
