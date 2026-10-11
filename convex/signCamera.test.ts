@@ -116,13 +116,52 @@ describe("Read sign: app -> camera -> sign service -> speaker", () => {
     expect(serviceCalls[0].frames).toHaveLength(2);
   });
 
+  test("slow uploads (~3 s per photo, as on a hotspot) are all used", async () => {
+    const t = convexTest(schema, modules);
+    const id = await t.mutation(api.signCamera.requestCapture, {});
+    for (let i = 1; i <= 5; i++) {
+      vi.advanceTimersByTime(3_000);
+      await t.finishInProgressScheduledFunctions();
+      const res = await upload(t, { "x-sequence-id": id, "x-frame-index": String(i), "x-frame-count": "5" });
+      expect(res.status).toBe(200);
+    }
+    await settle(t);
+    expect(await capture(t, id)).toMatchObject({ status: "done", sign: "Hello" });
+    expect(serviceCalls[0].frames).toHaveLength(5);
+  });
+
+  test("camera picks the trigger up by polling (no MQTT)", async () => {
+    const t = convexTest(schema, modules);
+    const poll = () => t.fetch("/api/camera-trigger", { headers: { "x-device-id": "teddy-001" } });
+    expect((await poll()).status).toBe(204);
+    const id = await t.mutation(api.signCamera.requestCapture, {});
+    const res = await poll();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ type: "capture_image_sequence", count: 5, interval_ms: 400, sequence_id: id });
+    expect((await poll()).status).toBe(204); // handed out once
+    expect((await capture(t, id)).status).toBe("waiting_photos");
+    for (let i = 1; i <= 5; i++) await upload(t, { "x-sequence-id": id, "x-frame-index": String(i), "x-frame-count": "5" });
+    await settle(t);
+    expect(await capture(t, id)).toMatchObject({ status: "done", sign: "Hello" });
+  });
+
+  test("stale triggers are not handed out; poll needs device id and token", async () => {
+    const t = convexTest(schema, modules);
+    await t.mutation(api.signCamera.requestCapture, {});
+    vi.advanceTimersByTime(25_000);
+    expect((await t.fetch("/api/camera-trigger", { headers: { "x-device-id": "teddy-001" } })).status).toBe(204);
+    expect((await t.fetch("/api/camera-trigger")).status).toBe(400);
+    process.env.CAMERA_UPLOAD_TOKEN = "cam-token";
+    expect((await t.fetch("/api/camera-trigger", { headers: { "x-device-id": "teddy-001" } })).status).toBe(401);
+  });
+
   test("no photos at all -> clear failure message", async () => {
     const t = convexTest(schema, modules);
     const id = await t.mutation(api.signCamera.requestCapture, {});
     await settle(t);
     const c = await capture(t, id);
     expect(c.status).toBe("failed");
-    expect(c.error).toMatch(/did not send any photos/);
+    expect(c.error).toMatch(/no photos arrived/);
   });
 
   test("no sign recognised -> reason saved, nothing spoken", async () => {

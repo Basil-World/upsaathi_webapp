@@ -79,6 +79,29 @@ const intHeader = (request: Request, name: string) => {
   return request.headers.has(name) && Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
+// The ESP32-CAM polls this (~every 1 s) instead of relying on a public MQTT broker.
+//   GET /api/camera-trigger   headers: x-device-id (required), x-upload-token (if CAMERA_UPLOAD_TOKEN set)
+//   200 {"type":"capture_image_sequence","count":5,"interval_ms":400,"sequence_id":"..."}  or 204
+http.route({
+  path: "/api/camera-trigger",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const token = process.env.CAMERA_UPLOAD_TOKEN;
+    if (token && request.headers.get("x-upload-token") !== token) {
+      return new Response("unauthorized", { status: 401 });
+    }
+    const deviceId = request.headers.get("x-device-id")?.trim().slice(0, 64);
+    if (!deviceId) return new Response("x-device-id header required", { status: 400 });
+    await ctx.runMutation(internal.health.recordHeartbeat, {
+      deviceId: `${deviceId}-cam`,
+      source: "camera-trigger",
+    });
+    const trigger = await ctx.runMutation(internal.signCamera.claimTrigger, { deviceId });
+    if (!trigger) return new Response(null, { status: 204 });
+    return new Response(JSON.stringify(trigger), { status: 200, headers: { "Content-Type": "application/json" } });
+  }),
+});
+
 http.route({
   path: "/api/camera-snapshot",
   method: "POST",

@@ -8,7 +8,7 @@ import { api } from "../../../../convex/_generated/api";
 import { formatAgo, formatWhen, useNow } from "@/utils/alertDisplay";
 
 const STEPS: Record<string, string> = {
-  triggering: "Waking the camera…",
+  triggering: "Waiting for the camera…",
   waiting_photos: "Camera is taking photos…",
   collecting: "Receiving photos…",
   recognizing: "Reading the sign…",

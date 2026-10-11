@@ -6,7 +6,8 @@ import { queueSpeech } from "./speaker";
 
 // Sign reading with the teddy's ESP32-CAM:
 //
-//   app "Read sign" -> requestCapture -> signCameraNode.publishTrigger (MQTT)
+//   app "Read sign" -> requestCapture -> the camera picks the trigger up by polling
+//     GET /api/camera-trigger (claimTrigger), and/or via MQTT (signCameraNode.publishTrigger, best effort)
 //   ESP32-CAM takes N photos -> POST /api/camera-snapshot (one JPEG each) -> addFrame
 //   all photos in (or timeout) -> recognize -> Python sign service (SIGN_SERVICE_URL)
 //   sign recognised -> queueSpeech -> the teddy's speaker says it
@@ -23,10 +24,13 @@ export const MAX_FRAMES = 10;
 const OPEN_STATUSES = ["triggering", "waiting_photos", "collecting"];
 // Photos without a sequence id join an open capture from the same camera this recent
 const ADOPT_WINDOW_MS = 60_000;
+// The camera opens a new HTTPS connection per photo (~1.5-3 s each on a hotspot),
+// so photos arrive much more slowly than interval_ms alone suggests.
+const PER_PHOTO_UPLOAD_MS = 4_000;
 // After the last photo is expected, wait this long for stragglers before recognising
 const STRAGGLER_GRACE_MS = 8_000;
 // If the camera sends nothing at all after a trigger, give up after this long
-const NO_PHOTOS_TIMEOUT_MS = 20_000;
+const NO_PHOTOS_TIMEOUT_MS = 30_000;
 
 const isOpen = (c: Doc<"sign_captures">) => OPEN_STATUSES.includes(c.status);
 
@@ -59,8 +63,9 @@ export const requestCapture = mutation({
       count: requestedFrames,
       intervalMs,
     });
-    await ctx.scheduler.runAfter(NO_PHOTOS_TIMEOUT_MS + requestedFrames * intervalMs, internal.signCamera.finalize, {
+    await ctx.scheduler.runAfter(NO_PHOTOS_TIMEOUT_MS, internal.signCamera.finalize, {
       captureId: id,
+      onlyIfNoPhotos: true, // once photos arrive, the first photo's timer takes over
     });
     return id;
   },
@@ -83,16 +88,56 @@ export const recentCaptures = query({
 
 // ─── trigger bookkeeping ─────────────────────────────────────────────────────
 
+// MQTT result. A failed publish is only recorded: the camera can still pick the
+// trigger up with GET /api/camera-trigger.
 export const markTriggered = internalMutation({
   args: { captureId: v.id("sign_captures"), error: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const capture = await ctx.db.get(args.captureId);
     if (!capture || capture.status !== "triggering") return;
     if (args.error) {
-      await ctx.db.patch(args.captureId, { status: "failed", error: args.error, finishedAt: Date.now() });
+      await ctx.db.patch(args.captureId, { triggerError: args.error });
     } else {
       await ctx.db.patch(args.captureId, { status: "waiting_photos", triggeredAt: Date.now() });
     }
+  },
+});
+
+// Triggers older than this are not handed to a polling camera (the user has moved on)
+const TRIGGER_FRESH_MS = 20_000;
+
+// GET /api/camera-trigger: the camera polls this every ~1 s. Returns the pending
+// trigger once (same payload as the MQTT message) or null.
+export const claimTrigger = internalMutation({
+  args: { deviceId: v.string() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const capture = await ctx.db
+      .query("sign_captures")
+      .withIndex("by_deviceId_and_createdAt", (q) => q.eq("deviceId", args.deviceId))
+      .order("desc")
+      .first();
+    if (
+      !capture ||
+      capture.source !== "app" ||
+      capture.pickedUpAt !== undefined ||
+      capture.frames.length > 0 ||
+      !isOpen(capture) ||
+      now - capture.createdAt > TRIGGER_FRESH_MS
+    ) {
+      return null;
+    }
+    await ctx.db.patch(capture._id, {
+      pickedUpAt: now,
+      status: "waiting_photos",
+      triggeredAt: capture.triggeredAt ?? now,
+    });
+    return {
+      type: "capture_image_sequence",
+      count: capture.requestedFrames,
+      interval_ms: capture.intervalMs,
+      sequence_id: capture._id,
+    };
   },
 });
 
@@ -161,8 +206,8 @@ export const addFrame = internalMutation({
     } else if (capture.firstFrameAt === undefined) {
       // First photo: don't wait forever for the rest
       const remaining = requestedFrames - frames.length;
-      const interval = capture.intervalMs || 1000;
-      await ctx.scheduler.runAfter(remaining * interval + STRAGGLER_GRACE_MS, internal.signCamera.finalize, {
+      const perPhoto = (capture.intervalMs || 1000) + PER_PHOTO_UPLOAD_MS;
+      await ctx.scheduler.runAfter(remaining * perPhoto + STRAGGLER_GRACE_MS, internal.signCamera.finalize, {
         captureId: capture._id,
       });
     }
@@ -172,17 +217,18 @@ export const addFrame = internalMutation({
 
 // Timeout: recognise with the photos that arrived, or fail if none did.
 export const finalize = internalMutation({
-  args: { captureId: v.id("sign_captures") },
+  args: { captureId: v.id("sign_captures"), onlyIfNoPhotos: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const capture = await ctx.db.get(args.captureId);
     if (!capture || !isOpen(capture)) return;
+    if (args.onlyIfNoPhotos && capture.frames.length > 0) return;
     if (capture.frames.length === 0) {
       await ctx.db.patch(capture._id, {
         status: "failed",
         error:
           capture.status === "triggering"
-            ? "Could not send the trigger to the camera"
-            : "The camera did not send any photos (is it powered on and connected?)",
+            ? "The camera did not pick up the request (is it powered on and connected to Wi-Fi?)"
+            : "The camera got the request but no photos arrived",
         finishedAt: Date.now(),
       });
       return;

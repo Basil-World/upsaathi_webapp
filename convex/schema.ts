@@ -76,6 +76,8 @@ export default defineSchema({
     ),
     createdAt: v.number(),
     triggeredAt: v.optional(v.number()),
+    pickedUpAt: v.optional(v.number()), // camera fetched the trigger via GET /api/camera-trigger
+    triggerError: v.optional(v.string()), // MQTT publish failed (the poll can still deliver it)
     firstFrameAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),
     sign: v.optional(v.string()), // recognised sign, e.g. 'Hello'
