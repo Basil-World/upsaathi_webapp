@@ -1,5 +1,8 @@
 /*
- * UP Saathi ESP32 integrated node -- speaker-2.1.2
+ * UP Saathi ESP32 integrated node -- speaker-2.2.0
+ *
+ * 2.2.0: cry detection needs 3 consecutive windows >= 0.85 (was one window >= 0.70)
+ *        and sends {"message","confidence"} to /api/cry-detected.
  *
  * Changes vs 2.1.1 (from the app team, after reset_reason=6 "task watchdog"):
  *  A. The task watchdog no longer REBOOTS the board. It is reconfigured at boot
@@ -54,7 +57,7 @@
 
 static const char *BASE_URL = "https://intent-schnauzer-31.convex.site";
 static const char *DEVICE_ID = "teddy-esp32";
-static const char *FW_VERSION = "speaker-2.1.3";
+static const char *FW_VERSION = "speaker-2.2.0";
 static const uint32_t POLL_INTERVAL_MS = 10000;
 static const uint32_t RETRY_INTERVAL_MS = 5000;
 static const uint32_t CRY_COOLDOWN_MS = 30000;
@@ -68,7 +71,8 @@ static const size_t MAX_JSON_BYTES = 4096;
 static const size_t MAX_COMMAND_ID = 128;
 static const size_t MAX_AUDIO_URL = 2048;
 static const uint32_t MAX_TRANSFER_MS = 60000;
-static const float CRY_THRESHOLD = 0.70f;
+static const float CRY_THRESHOLD = 0.85f;                     // was 0.70: too many false positives
+static const int CRY_CONSECUTIVE_WINDOWS = 3;                  // must hear crying in 3 windows in a row
 static const char *CRY_LABEL = "cry";
 static const uint32_t MIN_HEAP_FOR_AUDIO = 40000;
 
@@ -101,6 +105,9 @@ static void capture_samples(void *arg);
 static void net_task(void *arg);
 static std::atomic<bool> audioPlaying(false), networkBusy(false);
 static std::atomic<bool> classifierResetPending(true), cryPending(false);
+static std::atomic<float> cryConfidence(0.0f);                // highest score in the confirmed streak
+static int cryStreak = 0;                                      // consecutive windows above threshold (loop task only)
+static float cryStreakPeak = 0.0f;
 static std::atomic<uint32_t> mutedUntil(0), captureDrops(0);
 static std::atomic<float> volume_level(1.2f);   // max allowed; use 1.0f if it sounds distorted
 static TaskHandle_t captureTaskHandle = nullptr, netTaskHandle = nullptr;
@@ -408,7 +415,7 @@ static void configureHttp(HTTPClient &http, WiFiClientSecure &client) {
   http.setReuse(false);
   http.setConnectTimeout(HTTP_TIMEOUT_MS);
   http.setTimeout(HTTP_TIMEOUT_MS);
-  http.setUserAgent("UP-Saathi/2.1.3 ESP32");
+  http.setUserAgent("UP-Saathi/2.2.0 ESP32");
 }
 static void logHttpFailure(const char *operation, int code, HTTPClient &http, WiFiClientSecure &client) {
   Serial.printf("[NET t=%lu] %s failed: %d (%s), wifi=%d RSSI=%d\n",
@@ -662,7 +669,12 @@ static void net_task(void *arg) {
       continue;
     }
     if (cryPending.load() && due(now, cryRetryAt)) {
-      if (postJson("/api/cry-detected", "{\"message\":\"Cry detected via Edge Impulse!\"}")) {
+      JsonDocument cryDoc;
+      cryDoc["message"] = "Cry detected";
+      cryDoc["confidence"] = cryConfidence.load();
+      String cryBody;
+      serializeJson(cryDoc, cryBody);
+      if (postJson("/api/cry-detected", cryBody)) {
         Serial.println("[NET] cry alert sent");
         cryPending.store(false); cryFails = 0;
       } else {
@@ -767,6 +779,8 @@ void loop() {
   const uint32_t drops = captureDrops.load();
   if (classifierResetPending.exchange(false) || drops != seenDrops) {
     run_classifier_init();
+    cryStreak = 0;                 // a gap in audio breaks the streak
+    cryStreakPeak = 0.0f;
     warmupSlices = EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW;
     printSlices = 0;
     seenDrops = drops;
@@ -795,17 +809,30 @@ void loop() {
                 static_cast<unsigned>(result.timing.dsp), static_cast<unsigned>(result.timing.classification));
   static bool everAlerted = false;
   static uint32_t lastAlert = 0;
+  float cryScore = 0.0f;
   for (size_t i = 0; i < EI_CLASSIFIER_LABEL_COUNT; ++i) {
     const auto &prediction = result.classification[i];
     Serial.printf("  %s: %.5f\n", prediction.label, prediction.value);
-    if (!strcmp(prediction.label, CRY_LABEL) && prediction.value >= CRY_THRESHOLD &&
-        !capturePaused() && !cryPending.load() &&
-        (!everAlerted || millis() - lastAlert >= CRY_COOLDOWN_MS)) {
-      everAlerted = true;
-      lastAlert = millis();
-      cryPending.store(true);
-      Serial.println(">>> CRY DETECTED - alert queued <<<");
-    }
+    if (!strcmp(prediction.label, CRY_LABEL)) cryScore = prediction.value;
+  }
+  // Only report when crying is heard in several windows in a row, not on one spike
+  if (cryScore >= CRY_THRESHOLD && !capturePaused()) {
+    ++cryStreak;
+    cryStreakPeak = fmaxf(cryStreakPeak, cryScore);
+    Serial.printf("  cry streak %d/%d (%.2f)\n", cryStreak, CRY_CONSECUTIVE_WINDOWS, cryScore);
+  } else {
+    cryStreak = 0;
+    cryStreakPeak = 0.0f;
+  }
+  if (cryStreak >= CRY_CONSECUTIVE_WINDOWS && !cryPending.load() &&
+      (!everAlerted || millis() - lastAlert >= CRY_COOLDOWN_MS)) {
+    everAlerted = true;
+    lastAlert = millis();
+    cryConfidence.store(cryStreakPeak);
+    cryPending.store(true);
+    Serial.printf(">>> CRY DETECTED (%.2f) - alert queued <<<\n", cryStreakPeak);
+    cryStreak = 0;
+    cryStreakPeak = 0.0f;
   }
 #if EI_CLASSIFIER_HAS_ANOMALY == 1
   Serial.printf("  anomaly: %.3f\n", result.anomaly);
