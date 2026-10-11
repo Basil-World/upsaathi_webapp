@@ -10,11 +10,11 @@ import mqtt from "mqtt";
 // The camera echoes sequence_id back as the x-sequence-id header on each upload.
 //
 // Environment variables (optional; defaults match the hardware team's firmware):
-//   CAMERA_MQTT_URL    default wss://broker.hivemq.com:8884/mqtt (same public broker
-//                      the camera uses on tcp 1883; WebSocket so it works from Convex)
+//   CAMERA_MQTT_URL    default: the camera's broker, mqtt://broker.hivemq.com:1883,
+//                      falling back to its WebSocket endpoint wss://broker.hivemq.com:8884/mqtt
 //   CAMERA_MQTT_TOPIC  default upsaathi/devices/teddy-001/camera/trigger
 
-const DEFAULT_URL = "wss://broker.hivemq.com:8884/mqtt";
+const DEFAULT_URLS = ["mqtt://broker.hivemq.com:1883", "wss://broker.hivemq.com:8884/mqtt"];
 const DEFAULT_TOPIC = "upsaathi/devices/teddy-001/camera/trigger";
 
 export const publishTrigger = internalAction({
@@ -26,22 +26,29 @@ export const publishTrigger = internalAction({
       interval_ms: args.intervalMs,
       sequence_id: args.captureId,
     });
-    let error: string | undefined;
-    try {
-      const client = await mqtt.connectAsync(process.env.CAMERA_MQTT_URL || DEFAULT_URL, {
-        clientId: `upsaathi_convex_${Math.random().toString(16).slice(2, 10)}`,
-        connectTimeout: 10_000,
-        reconnectPeriod: 0,
-      });
+    const urls = process.env.CAMERA_MQTT_URL ? [process.env.CAMERA_MQTT_URL] : DEFAULT_URLS;
+    const failures: string[] = [];
+    for (const url of urls) {
       try {
-        await client.publishAsync(process.env.CAMERA_MQTT_TOPIC || DEFAULT_TOPIC, payload, { qos: 1 });
-      } finally {
-        await client.endAsync();
+        const client = await mqtt.connectAsync(url, {
+          clientId: `upsaathi_convex_${Math.random().toString(16).slice(2, 10)}`,
+          connectTimeout: 8_000,
+          reconnectPeriod: 0,
+        });
+        try {
+          await client.publishAsync(process.env.CAMERA_MQTT_TOPIC || DEFAULT_TOPIC, payload, { qos: 1 });
+        } finally {
+          await client.endAsync();
+        }
+        console.log(`Camera trigger published via ${url}`);
+        failures.length = 0;
+        break;
+      } catch (e) {
+        failures.push(`${url}: ${e instanceof Error ? e.message : String(e)}`);
       }
-    } catch (e) {
-      error = `Camera trigger failed: ${e instanceof Error ? e.message : String(e)}`;
-      console.error(error);
     }
+    const error = failures.length ? `Camera trigger failed (${failures.join("; ")})` : undefined;
+    if (error) console.error(error);
     await ctx.runMutation(internal.signCamera.markTriggered, { captureId: args.captureId, error });
   },
 });
