@@ -1,11 +1,16 @@
 """
 Sign recognition for the teddy's ESP32-CAM.
 
-photo (JPEG) -> MediaPipe hand landmarks -> template classifier -> vote across frames
+photo (JPEG) -> MediaPipe hand landmarks -> nearest-example classifier -> vote across frames
 
-The templates (signs.json) are the signs recorded in the sign_to_speech app with
-the browser webcam: 21 MediaPipe landmarks per sign (an average over the
-recording), wrist-centred, in the webcam's normalized image coordinates.
+Each sign has one or more examples: 21 MediaPipe landmarks in the normalized image
+coordinates of the camera that recorded it (plus that image's width/height). The
+app stores the examples in Convex and sends them with every request, so a newly
+taught sign is recognised immediately, without retraining or redeploying.
+signs.json (the 16 signs recorded with the sign_to_speech browser webcam) is the
+fallback when a request carries no signs.
+
+A photo's distance to a sign is the mean of its closest examples (up to K_NEAREST).
 
 Improvements over sign_to_speech/backend/vision/classifier.py:
 - Aspect ratio: landmarks are converted to true pixel proportions, so QVGA
@@ -38,6 +43,7 @@ Point = tuple[float, float]
 TEMPLATE_ASPECT = float(os.environ.get("TEMPLATE_ASPECT", 16 / 9))
 MAX_TILT_DEG = 35.0  # camera/hand tilt that is corrected
 DISTANCE_THRESHOLD = float(os.environ.get("SIGN_DISTANCE_THRESHOLD", 0.35))  # mean landmark distance, palm lengths
+K_NEAREST = 3  # examples per sign averaged into its distance
 AMBIGUITY_MARGIN = 0.03  # runner-up this close to the best -> confidence reduced
 # Added to the distance for each finger that is clearly extended in the photo but
 # clearly folded in the template (or the reverse). Without it, signs that differ by
@@ -47,10 +53,12 @@ FINGER_PENALTY = 0.12
 
 @dataclass
 class Sign:
+    """One example of a sign (a sign can have many)."""
     id: int
     name: str
     ml_name: str
     emoji: str
+    speak: str  # what the teddy says for this sign
     points: list[Point]  # normalized: wrist at origin, palm length 1
     angle: float  # direction of the palm vector (wrist -> middle MCP), radians
     fingers: tuple[int, ...] = ()  # finger_states(): thumb..pinky, 1 extended / -1 folded / 0 unclear
@@ -84,6 +92,7 @@ class Recognition:
     sign: Optional[str]
     ml_name: Optional[str]
     emoji: Optional[str]
+    speak: Optional[str]
     confidence: float
     votes: int
     frames: int
@@ -96,6 +105,7 @@ class Recognition:
             "sign": self.sign,
             "mlName": self.ml_name,
             "emoji": self.emoji,
+            "speak": self.speak,
             "confidence": round(self.confidence, 3),
             "votes": self.votes,
             "frames": self.frames,
@@ -182,12 +192,16 @@ class SignClassifier:
             lm = s.get("landmarks") or []
             if len(lm) != 21:
                 continue
-            points, angle = normalize(to_pixel_space(lm, template_aspect))
+            try:
+                points, angle = normalize(to_pixel_space(lm, float(s.get("aspect") or template_aspect)))
+            except ValueError:
+                continue  # degenerate example
             self.signs.append(Sign(
                 id=int(s.get("id", len(self.signs))),
                 name=s["name"],
                 ml_name=s.get("mlName") or s["name"],
                 emoji=s.get("emoji") or "",
+                speak=s.get("speak") or s["name"],
                 points=points,
                 angle=angle,
                 fingers=finger_states(points),
@@ -201,6 +215,16 @@ class SignClassifier:
             data = json.load(f)
         return cls(data["signs"] if isinstance(data, dict) else data, **kwargs)
 
+    @classmethod
+    def from_payload(cls, signs: Iterable[dict], **kwargs) -> "SignClassifier":
+        """Convex format: [{name, speak, samples: [{landmarks: [{x,y}]*21, aspect}]}]"""
+        flat = []
+        for s in signs:
+            for ex in s.get("samples") or []:
+                flat.append({"name": s["name"], "speak": s.get("speak"), "emoji": s.get("emoji"),
+                             "landmarks": ex.get("landmarks"), "aspect": ex.get("aspect")})
+        return cls(flat, **kwargs)
+
     def by_name(self, name: str) -> Sign:
         return next(s for s in self.signs if s.name == name)
 
@@ -208,14 +232,20 @@ class SignClassifier:
         """Classify one hand. landmarks: 21 MediaPipe points (x,y in 0..1)."""
         raw = to_pixel_space(landmarks, image_aspect)
         live_fingers = finger_states(raw)
-        best: dict[str, tuple[float, bool]] = {}  # sign name -> (distance, mirrored)
-        for mirror in (False, True):
-            live, live_angle = normalize(raw, mirror=mirror)
-            for sign in self.signs:
-                d = mean_distance(rotate(live, tilt_between(live_angle, sign.angle)), sign.points)
-                d += FINGER_PENALTY * finger_mismatches(live_fingers, sign.fingers)
-                if sign.name not in best or d < best[sign.name][0]:
-                    best[sign.name] = (d, mirror)
+        per_example: dict[str, list[tuple[float, bool]]] = {}  # sign name -> [(distance, mirrored)]
+        lives = [normalize(raw, mirror=m) + (m,) for m in (False, True)]
+        for sign in self.signs:
+            penalty = FINGER_PENALTY * finger_mismatches(live_fingers, sign.fingers)
+            d, mirror = min((mean_distance(rotate(live, tilt_between(angle, sign.angle)), sign.points) + penalty, m)
+                            for live, angle, m in lives)
+            per_example.setdefault(sign.name, []).append((d, mirror))
+        best: dict[str, tuple[float, bool]] = {}  # sign name -> (mean of K nearest, mirrored of nearest)
+        for name, ds in per_example.items():
+            ds.sort()
+            # Average more neighbours only once a sign has plenty of examples, so a
+            # sign recorded in a few different ways is not penalised for its variety.
+            k = ds[:max(1, min(K_NEAREST, len(ds) // 3))]
+            best[name] = (sum(d for d, _ in k) / len(k), k[0][1])
         ranked = sorted(best.items(), key=lambda kv: kv[1][0])
         (name, (dist, mirrored)), runner = ranked[0], ranked[1] if len(ranked) > 1 else None
         if dist > self.threshold:
@@ -233,19 +263,19 @@ class SignClassifier:
         matched = [f for f in with_hand if f.sign]
         base = dict(frames=len(frames), frames_with_hand=len(with_hand), per_frame=frames)
         if not with_hand:
-            return Recognition(None, None, None, 0.0, 0, reason="no hand found in any photo", **base)
+            return Recognition(None, None, None, None, 0.0, 0, reason="no hand found in any photo", **base)
         if not matched:
-            return Recognition(None, None, None, 0.0, 0, reason="hand found but no trained sign matched", **base)
+            return Recognition(None, None, None, None, 0.0, 0, reason="hand found but no trained sign matched", **base)
         counts = Counter(f.sign for f in matched)
         top = sorted(counts.items(), key=lambda kv: (-kv[1], min(f.distance for f in matched if f.sign == kv[0])))
         winner, votes = top[0]
         needed_votes = 2 if len(with_hand) >= 2 else 1
         if votes * 2 <= len(matched) or votes < needed_votes:
-            return Recognition(None, None, None, 0.0, votes,
+            return Recognition(None, None, None, None, 0.0, votes,
                                reason=f"photos disagree ({dict(counts)})", **base)
         sign = self.by_name(winner)
         conf = sum(f.confidence for f in matched if f.sign == winner) / votes * (votes / len(with_hand))
-        return Recognition(winner, sign.ml_name, sign.emoji, conf, votes, **base)
+        return Recognition(winner, sign.ml_name, sign.emoji, sign.speak, conf, votes, **base)
 
 
 # ─── hand detection (MediaPipe) ──────────────────────────────────────────────
@@ -274,6 +304,17 @@ class HandDetector:
         img = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             raise ValueError("not a decodable image")
+        found = self._detect(img)
+        if found[0] is None:
+            # The palm detector needs the wrist. When the hand is at the bottom edge of
+            # the photo (wrist cut off), extending the image downwards often recovers it.
+            pad = img.shape[0] // 2
+            found = self._detect(cv2.copyMakeBorder(img, 0, pad, 0, 0, cv2.BORDER_REPLICATE))
+        return found
+
+    def _detect(self, img) -> tuple[Optional[list[dict]], float]:
+        import cv2
+
         h, w = img.shape[:2]
         rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         result = self._landmarker.detect(self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb))
@@ -292,7 +333,21 @@ class SignRecognizer:
         self.classifier = SignClassifier.from_file(signs_path)
         self.detector = HandDetector(model_path)
 
-    def recognize(self, images: list[bytes]) -> Recognition:
+    def landmarks(self, images: list[bytes]) -> list[dict]:
+        """Per photo: {handFound, landmarks, aspect} (used to teach a sign)."""
+        out = []
+        for data in images:
+            try:
+                lm, aspect = self.detector.detect(data)
+            except Exception as exc:
+                out.append({"handFound": False, "error": str(exc)[:200]})
+                continue
+            out.append({"handFound": lm is not None, "aspect": round(aspect, 5),
+                        "landmarks": [{"x": round(p["x"], 5), "y": round(p["y"], 5)} for p in lm] if lm else None})
+        return out
+
+    def recognize(self, images: list[bytes], classifier: Optional[SignClassifier] = None) -> Recognition:
+        clf = classifier or self.classifier
         frames: list[FrameResult] = []
         for data in images:
             try:
@@ -300,8 +355,8 @@ class SignRecognizer:
             except Exception as exc:  # corrupt JPEG etc. — skip the frame, keep the rest
                 frames.append(FrameResult(hand_found=False, error=str(exc)[:200]))
                 continue
-            frames.append(self.classifier.classify(landmarks, aspect) if landmarks else FrameResult(hand_found=False))
-        return self.classifier.vote(frames)
+            frames.append(clf.classify(landmarks, aspect) if landmarks else FrameResult(hand_found=False))
+        return clf.vote(frames)
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))

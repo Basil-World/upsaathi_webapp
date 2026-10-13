@@ -43,3 +43,28 @@ def test_rejects_bad_input(client):
     assert client.post("/recognize", json={"frames": []}, headers=h).status_code == 422
     assert client.post("/recognize", json={"frames": [{"url": "http://insecure"}]}, headers=h).status_code == 422
     assert client.post("/recognize", json={"frames": [b64("victory")] * 11}, headers=h).status_code == 422
+
+
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+def test_landmarks_then_custom_sign(client):
+    """Teach a brand-new sign from photos, then recognise it with that sign set only."""
+    res = client.post("/landmarks", json={"frames": [b64("thumbs_up"), b64("victory")]}, headers=AUTH)
+    assert res.status_code == 200
+    up, vic = res.json()["frames"]
+    assert up["handFound"] and len(up["landmarks"]) == 21 and up["aspect"] > 0
+    signs = [
+        {"name": "Yes", "speak": "Yes please", "samples": [{"landmarks": up["landmarks"], "aspect": up["aspect"]}]},
+        {"name": "Peace", "speak": "Peace!", "samples": [{"landmarks": vic["landmarks"], "aspect": vic["aspect"]}]},
+    ]
+    body = client.post("/recognize", json={"frames": [b64("thumbs_up")] * 2, "signs": signs}, headers=AUTH).json()
+    assert body["sign"] == "Yes" and body["speak"] == "Yes please"
+    body = client.post("/recognize", json={"frames": [b64("victory")], "signs": signs}, headers=AUTH).json()
+    assert body["sign"] == "Peace"
+
+
+def test_bad_sign_payload_is_rejected(client):
+    bad = [{"name": "X", "samples": [{"landmarks": [{"x": 0, "y": 0}] * 5, "aspect": 1.3}]}]
+    res = client.post("/recognize", json={"frames": [b64("victory")], "signs": bad}, headers=AUTH)
+    assert res.status_code == 422

@@ -21,20 +21,30 @@ const modules = {
   "./signCameraNode.ts": async () => ({ publishTrigger: publishTriggerStub }),
 };
 
+const HAND = Array.from({ length: 21 }, (_, i) => ({ x: 0.5 + i * 0.01, y: 0.5 - i * 0.01 }));
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(200).fill(7)]);
-let serviceCalls: { frames: { url: string }[] }[] = [];
+let serviceCalls: { frames: { url: string }[]; signs?: { name: string; speak: string; samples: unknown[] }[] }[] = [];
+let landmarkCalls = 0;
 let serviceReply: Record<string, unknown> = {};
 
 beforeEach(() => {
   vi.useFakeTimers();
   triggers.length = 0;
   serviceCalls = [];
+  landmarkCalls = 0;
   serviceReply = { sign: "Hello", mlName: "Hello", confidence: 0.82, votes: 4, framesWithHand: 5, reason: null,
     perFrame: [{ handFound: true, sign: "Hello", confidence: 0.8 }] };
   process.env.SIGN_SERVICE_URL = "https://signs.example.test";
   process.env.SIGN_SERVICE_TOKEN = "secret";
   delete process.env.CAMERA_UPLOAD_TOKEN;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (String(url) === "https://signs.example.test/landmarks") {
+      landmarkCalls++;
+      const frames = JSON.parse(String(init?.body)).frames as unknown[];
+      // every photo but the last shows a hand
+      return new Response(JSON.stringify({ frames: frames.map((_, i) =>
+        i < frames.length - 1 ? { handFound: true, aspect: 4 / 3, landmarks: HAND } : { handFound: false }) }));
+    }
     if (String(url) === "https://signs.example.test/recognize") {
       expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer secret");
       serviceCalls.push(JSON.parse(String(init?.body)));
@@ -164,7 +174,7 @@ describe("Read sign: app -> camera -> sign service -> speaker", () => {
     expect(c.error).toMatch(/no photos arrived/);
   });
 
-  test("no sign recognised -> reason saved, nothing spoken", async () => {
+  test("no sign recognised -> reason saved, the teddy says it couldn't read it", async () => {
     serviceReply = { sign: null, confidence: 0, votes: 0, framesWithHand: 0, reason: "no hand found in any photo", perFrame: [] };
     const t = convexTest(schema, modules);
     for (let i = 1; i <= 2; i++) await upload(t, { "x-frame-index": String(i), "x-frame-count": "2" });
@@ -172,7 +182,18 @@ describe("Read sign: app -> camera -> sign service -> speaker", () => {
     const [c] = await t.query(api.signCamera.recentCaptures, {});
     expect(c).toMatchObject({ status: "done", reason: "no hand found in any photo" });
     expect(c.sign).toBeUndefined();
-    expect(c.speechCommandId).toBeUndefined();
+    expect(c.spoken).toMatch(/couldn't read/);
+  });
+
+  test("low confidence is not spoken as the sign", async () => {
+    serviceReply = { ...serviceReply, sign: "three", confidence: 0.12 };
+    const t = convexTest(schema, modules);
+    await upload(t, { "x-frame-index": "1", "x-frame-count": "1" });
+    await settle(t);
+    const [c] = await t.query(api.signCamera.recentCaptures, {});
+    expect(c.sign).toBeUndefined();
+    expect(c.reason).toMatch(/not sure it was "three"/);
+    expect(c.spoken).toMatch(/couldn't read/);
   });
 
   test("sign service not configured -> clear failure message", async () => {
@@ -212,5 +233,66 @@ describe("POST /api/camera-snapshot validation", () => {
     const t = convexTest(schema, modules);
     expect((await upload(t, {})).status).toBe(401);
     expect((await upload(t, { "x-upload-token": "cam-token" })).status).toBe(200);
+  });
+});
+
+describe("Custom signs", () => {
+  test("taught signs are sent to the service and their text is spoken", async () => {
+    const t = convexTest(schema, modules);
+    const water = await t.mutation(api.signs.createSign, { name: " Water ", speak: "I want water" });
+    await expect(t.mutation(api.signs.createSign, { name: "water" })).rejects.toThrow(/already exists/);
+    await t.mutation(api.signs.addPhoneSamples, { signId: water, samples: [{ landmarks: HAND, aspect: 16 / 9 }] });
+    await t.mutation(api.signs.createSign, { name: "Empty" }); // no examples -> not sent
+    serviceReply = { ...serviceReply, sign: "Water", speak: "I want water", confidence: 0.7 };
+
+    await upload(t, { "x-frame-index": "1", "x-frame-count": "1" });
+    await settle(t);
+    expect(serviceCalls[0].signs).toEqual([{ name: "Water", speak: "I want water", samples: [{ landmarks: HAND, aspect: 16 / 9 }] }]);
+    const [c] = await t.query(api.signCamera.recentCaptures, {});
+    expect(c).toMatchObject({ sign: "Water", spoken: "I want water" });
+    expect((await t.query(api.health.getCommand, { id: c.speechCommandId! }))?.payload).toBe("I want water");
+  });
+
+  test("teaching with the teddy camera stores the photos' hand points", async () => {
+    const t = convexTest(schema, modules);
+    const hi = await t.mutation(api.signs.createSign, { name: "Hi" });
+    const id = await t.mutation(api.signCamera.requestCapture, { teachSignId: hi });
+    const poll = await t.fetch("/api/camera-trigger", { headers: { "x-device-id": "teddy-001" } });
+    expect((await poll.json()).count).toBe(10);
+    for (let i = 1; i <= 10; i++) await upload(t, { "x-sequence-id": id, "x-frame-index": String(i), "x-frame-count": "10" });
+    await settle(t);
+    expect(landmarkCalls).toBe(1);
+    expect(serviceCalls).toHaveLength(0); // nothing recognised, nothing spoken
+    expect(await capture(t, id)).toMatchObject({ status: "done", taughtSamples: 9 });
+    const [sign] = await t.query(api.signs.listSigns, {});
+    expect(sign).toMatchObject({ name: "Hi", sampleCount: 9 });
+  });
+
+  test("a different request while the camera is busy is refused", async () => {
+    const t = convexTest(schema, modules);
+    const hi = await t.mutation(api.signs.createSign, { name: "Hi" });
+    await t.mutation(api.signCamera.requestCapture, {});
+    await expect(t.mutation(api.signCamera.requestCapture, { teachSignId: hi })).rejects.toThrow(/busy/);
+  });
+
+  test("starter signs import once; delete removes examples", async () => {
+    const t = convexTest(schema, modules);
+    expect(await t.mutation(api.signs.importStarterSigns, {})).toBe(16);
+    await expect(t.mutation(api.signs.importStarterSigns, {})).rejects.toThrow(/already exist/);
+    const signs = await t.query(api.signs.listSigns, {});
+    expect(signs).toHaveLength(16);
+    expect(signs.find((s) => s.name === "Thank You")?.sampleCount).toBe(2);
+    await t.mutation(api.signs.deleteSign, { signId: signs[0]._id });
+    expect(await t.query(api.signs.listSigns, {})).toHaveLength(15);
+    const left = await t.run((ctx) => ctx.db.query("sign_samples").collect());
+    expect(left).toHaveLength(16);
+  });
+
+  test("invalid phone examples are rejected", async () => {
+    const t = convexTest(schema, modules);
+    const s = await t.mutation(api.signs.createSign, { name: "X" });
+    await expect(
+      t.mutation(api.signs.addPhoneSamples, { signId: s, samples: [{ landmarks: HAND.slice(0, 5), aspect: 1 }] }),
+    ).rejects.toThrow(/No examples stored/);
   });
 });

@@ -64,3 +64,15 @@ SIGN_SERVICE_TOKEN=dev uvicorn app:app --port 8080
 ```
 
 On Linux, MediaPipe needs `libegl1 libgles2` (`sudo apt install libegl1 libgles2`).
+
+## 6. Custom signs (app → Teddy Sign Reader → **Signs**)
+
+- **Add sign**: a name and what the teddy says (e.g. "Water" → "I want water").
+- **Teach with teddy**: the teddy camera takes 10 photos; every photo with a hand becomes an example. Needs the sign service to be online.
+- **Teach with phone**: the phone's front camera; hand points are found on the phone itself, 10 examples per recording.
+- Record each sign 2–3 times with small changes in angle and distance. A sign works as soon as it has 1 example; aim for 15+.
+- Examples live in Convex (`sign_classes`, `sign_samples`) and are sent with every recognition, so **new signs never need retraining or a redeploy**.
+- Until any sign is added, the service uses its 16 built-in starter signs. "Load the 16 starter signs" copies them into the list so you can add examples to them.
+- The teddy only says a sign at 15% confidence or more; otherwise it says "Sorry, I couldn't read that sign. Please try again."
+
+Training a neural network in Colab is a later step, worth doing once the signs have about 30+ examples each. The examples collected now are its training data.
