@@ -53,7 +53,7 @@ export default function SignToSpeechPage() {
     const initializeMediaPipe = async () => {
       try {
         const vision = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm"
         );
         
         handLandmarker = await HandLandmarker.createFromOptions(vision, {

@@ -22,6 +22,7 @@ import styles from "./status.module.css";
 const AUTO_REFRESH_MS = 20_000;
 const DEVICE_FRESH_MS = 25_000; // teddy polls every 10s; allow one missed poll before warning
 const DEVICE_STALE_MS = 60_000;
+const DEVICE_RETIRED_MS = 24 * 3_600_000; // not seen for a day: an old test device, not a problem
 const STUCK_COMMAND_MS = 30_000;
 const SPEAKER_TIMEOUT_MS = 15_000; // speech generation
 const TEDDY_PICKUP_TIMEOUT_MS = 30_000; // teddy polls every ~10s
@@ -193,7 +194,12 @@ function deriveHardwareResults(hw: Hardware, now: number): Results {
       detail: "No device has ever called Convex. Check ESP32 power, Wi-Fi and the Convex site URL in firmware.",
     };
   } else {
-    out["hw.devices"] = { label: "ESP32 heartbeat", status: "ok", detail: `${status.devices.length} device(s) known` };
+    const active = status.devices.filter((d) => now - d.lastSeen < DEVICE_RETIRED_MS);
+    const online = active.filter((d) => now - d.lastSeen < DEVICE_STALE_MS).length;
+    out["hw.devices"] =
+      online > 0
+        ? { label: "ESP32 heartbeat", status: "ok", detail: `${online} device(s) online` }
+        : { label: "ESP32 heartbeat", status: "fail", detail: "No device has checked in for the last minute. Check power, Wi-Fi and the Convex site URL in firmware." };
     for (const d of status.devices) {
       const age = now - d.lastSeen;
       const weak = d.rssi !== undefined && d.rssi < -80;
@@ -206,8 +212,15 @@ function deriveHardwareResults(hw: Hardware, now: number): Results {
         .join(" · ");
       out[`hw.device.${d.deviceId}`] = {
         label: d.deviceId,
-        status: age < DEVICE_FRESH_MS && !weak ? "ok" : age < DEVICE_STALE_MS ? "warn" : "fail",
-        detail: `Last seen ${formatAge(age)} · ${extras}`,
+        status:
+          age >= DEVICE_RETIRED_MS
+            ? "idle"
+            : age < DEVICE_FRESH_MS && !weak
+              ? "ok"
+              : age < DEVICE_STALE_MS
+                ? "warn"
+                : "fail",
+        detail: `${age >= DEVICE_RETIRED_MS ? "Inactive (not counted) · " : ""}Last seen ${formatAge(age)} · ${extras}`,
       };
     }
   }

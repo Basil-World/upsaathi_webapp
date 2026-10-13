@@ -19,14 +19,13 @@ export interface HttpProbe {
 
 export const DEFAULT_EXTERNAL_PROBES: HttpProbe[] = [
   {
-    name: "MediaPipe CDN (sign-to-speech)",
-    url: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/vision_wasm_internal.js",
+    name: "MediaPipe files (sign reading)",
+    url: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm/vision_wasm_internal.js",
   },
   {
     name: "Hand landmark model",
     url: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
   },
-  { name: "OpenStreetMap tiles (GPS map)", url: "https://a.tile.openstreetmap.org/0/0/0.png" },
 ];
 
 // Extra endpoints (tunnels, ESP32 local web server, ...) from

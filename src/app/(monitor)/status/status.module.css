@@ -341,3 +341,17 @@
   font-size: 0.85rem;
   padding: 5px 10px;
 }
+
+/* Phones: let a row's buttons / inputs drop below its text instead of squeezing it */
+@media (max-width: 520px) {
+  .row {
+    flex-wrap: wrap;
+  }
+  .rowBody {
+    flex: 1 1 calc(100% - 24px);
+  }
+  .rowAction {
+    flex: 1 1 100%;
+    justify-content: stretch;
+  }
+}
