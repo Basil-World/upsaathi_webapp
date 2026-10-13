@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "../globals.css";
 import { LanguageProvider } from "@/context/LanguageContext";
-import ConvexClientProvider from "@/components/ConvexClientProvider";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -26,7 +25,6 @@ export default function EmergencyLayout({
   return (
     <html lang="en">
       <body className={inter.className} style={{ backgroundColor: "#F1F5F9", margin: 0 }}>
-        <ConvexClientProvider>
           <LanguageProvider>
             <div
               style={{
@@ -42,7 +40,6 @@ export default function EmergencyLayout({
               {children}
             </div>
           </LanguageProvider>
-        </ConvexClientProvider>
       </body>
     </html>
   );

@@ -16,14 +16,14 @@ import {
 } from "lucide-react";
 import {
   TeddySafetyProfile,
-  DEFAULT_SAFETY_PROFILE,
+  EMPTY_SAFETY_PROFILE,
   decodeProfileFromQuery,
   getSafetyProfile,
 } from "@/utils/safetyProfile";
 
 function SafetyCardContent() {
   const searchParams = useSearchParams();
-  const [profile, setProfile] = useState<TeddySafetyProfile>(DEFAULT_SAFETY_PROFILE);
+  const [profile, setProfile] = useState<TeddySafetyProfile>(EMPTY_SAFETY_PROFILE);
   const [loaded, setLoaded] = useState<boolean>(false);
 
   useEffect(() => {
@@ -75,6 +75,15 @@ function SafetyCardContent() {
     );
   }
 
+  if (!profile.childName.trim() && !profile.primaryContactPhone.trim()) {
+    return (
+      <div style={{ padding: "60px 24px", textAlign: "center", color: "var(--text-muted)" }}>
+        <h1 style={{ fontSize: "1.4rem", color: "var(--text-main)" }}>Emergency card</h1>
+        <p>This link has no emergency information. Scan the QR code on the teddy again.</p>
+      </div>
+    );
+  }
+
   const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     profile.homeAddress
   )}`;
@@ -119,10 +128,11 @@ function SafetyCardContent() {
         </h1>
         {profile.nickname && (
           <p style={{ margin: "0 0 10px", fontSize: "0.9rem", color: "#FEE2E2", fontStyle: "italic" }}>
-            Answers to: "{profile.nickname}"
+            Answers to: &ldquo;{profile.nickname}&rdquo;
           </p>
         )}
 
+        {profile.bloodGroup && profile.bloodGroup !== "Unknown" && (
         <div style={{ display: "flex", justifyContent: "center", gap: "8px" }}>
           <span
             style={{
@@ -137,6 +147,7 @@ function SafetyCardContent() {
             🩸 Blood Group: {profile.bloodGroup}
           </span>
         </div>
+        )}
       </div>
 
       <div style={{ padding: "20px 16px" }}>

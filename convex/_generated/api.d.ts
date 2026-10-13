@@ -17,6 +17,8 @@ import type * as reminders from "../reminders.js";
 import type * as routines from "../routines.js";
 import type * as signCamera from "../signCamera.js";
 import type * as signCameraNode from "../signCameraNode.js";
+import type * as signTemplates from "../signTemplates.js";
+import type * as signs from "../signs.js";
 import type * as speaker from "../speaker.js";
 import type * as users from "../users.js";
 
@@ -36,6 +38,8 @@ declare const fullApi: ApiFromModules<{
   routines: typeof routines;
   signCamera: typeof signCamera;
   signCameraNode: typeof signCameraNode;
+  signTemplates: typeof signTemplates;
+  signs: typeof signs;
   speaker: typeof speaker;
   users: typeof users;
 }>;

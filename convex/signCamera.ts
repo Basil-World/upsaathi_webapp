@@ -3,14 +3,19 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { queueSpeech } from "./speaker";
+import { storeSamples } from "./signs";
 
 // Sign reading with the teddy's ESP32-CAM:
 //
 //   app "Read sign" -> requestCapture -> the camera picks the trigger up by polling
 //     GET /api/camera-trigger (claimTrigger), and/or via MQTT (signCameraNode.publishTrigger, best effort)
 //   ESP32-CAM takes N photos -> POST /api/camera-snapshot (one JPEG each) -> addFrame
-//   all photos in (or timeout) -> recognize -> Python sign service (SIGN_SERVICE_URL)
-//   sign recognised -> queueSpeech -> the teddy's speaker says it
+//   all photos in (or timeout) -> recognize -> Python sign service (SIGN_SERVICE_URL),
+//     with the custom sign set from signs.ts
+//   sign recognised -> queueSpeech -> the teddy's speaker says the sign's text
+//
+// Teaching (requestCapture with teachSignId): the photos' hand points are stored as
+// new examples of that sign instead of being recognised.
 //
 // Environment variables:
 //   SIGN_SERVICE_URL     e.g. https://sign-recognizer-xxxx.a.run.app (required)
@@ -32,6 +37,11 @@ const STRAGGLER_GRACE_MS = 8_000;
 // If the camera sends nothing at all after a trigger, give up after this long
 const NO_PHOTOS_TIMEOUT_MS = 30_000;
 
+// Below this the teddy says it couldn't read the sign instead of guessing
+export const MIN_SPEAK_CONFIDENCE = 0.15;
+export const NOT_RECOGNISED_SPEECH = "Sorry, I couldn't read that sign. Please try again.";
+const TEACH_FRAMES = 10;
+
 const isOpen = (c: Doc<"sign_captures">) => OPEN_STATUSES.includes(c.status);
 
 // ─── app ─────────────────────────────────────────────────────────────────────
@@ -40,14 +50,20 @@ export const requestCapture = mutation({
   args: {
     frames: v.optional(v.number()),
     intervalMs: v.optional(v.number()),
+    teachSignId: v.optional(v.id("sign_classes")), // take photos to teach this sign
   },
   handler: async (ctx, args) => {
     const now = Date.now();
+    if (args.teachSignId && !(await ctx.db.get(args.teachSignId))) throw new Error("Sign not found");
     const latest = await ctx.db.query("sign_captures").withIndex("by_createdAt").order("desc").first();
     if (latest && isOpen(latest) && now - latest.createdAt < 30_000) {
+      if ((latest.teachSignId ?? null) !== (args.teachSignId ?? null)) {
+        throw new Error("The camera is busy with another request, try again in a few seconds");
+      }
       return latest._id; // one sequence at a time; the camera ignores triggers while busy
     }
-    const requestedFrames = Math.min(MAX_FRAMES, Math.max(1, Math.round(args.frames ?? DEFAULT_FRAMES)));
+    const defaultFrames = args.teachSignId ? TEACH_FRAMES : DEFAULT_FRAMES;
+    const requestedFrames = Math.min(MAX_FRAMES, Math.max(1, Math.round(args.frames ?? defaultFrames)));
     const intervalMs = Math.min(10_000, Math.max(200, Math.round(args.intervalMs ?? DEFAULT_INTERVAL_MS)));
     const id = await ctx.db.insert("sign_captures", {
       deviceId: "teddy-001",
@@ -57,6 +73,7 @@ export const requestCapture = mutation({
       intervalMs,
       frames: [],
       createdAt: now,
+      teachSignId: args.teachSignId,
     });
     await ctx.scheduler.runAfter(0, internal.signCameraNode.publishTrigger, {
       captureId: id,
@@ -247,13 +264,14 @@ export const getForRecognition = internalQuery({
     if (!capture || capture.status !== "recognizing") return null;
     const frames = [...capture.frames].sort((a, b) => a.index - b.index);
     const urls = await Promise.all(frames.map((f) => ctx.storage.getUrl(f.storageId)));
-    return { urls: urls.filter((u): u is string => u !== null) };
+    return { urls: urls.filter((u): u is string => u !== null), teachSignId: capture.teachSignId ?? null };
   },
 });
 
 const serviceResult = v.object({
   sign: v.optional(v.string()),
   mlName: v.optional(v.string()),
+  speak: v.optional(v.string()),
   confidence: v.number(),
   votes: v.number(),
   framesWithHand: v.number(),
@@ -261,56 +279,121 @@ const serviceResult = v.object({
   perFrame: v.array(v.object({ handFound: v.boolean(), sign: v.optional(v.string()), confidence: v.number() })),
 });
 
+async function callService(path: string, body: unknown): Promise<Record<string, unknown>> {
+  const url = process.env.SIGN_SERVICE_URL;
+  const token = process.env.SIGN_SERVICE_TOKEN;
+  if (!url || !token) throw new Error("Convex env vars SIGN_SERVICE_URL and SIGN_SERVICE_TOKEN must be set");
+  let res: Response;
+  try {
+    // Generous timeout: a scaled-to-zero service may need ~30 s to start
+    res = await fetch(`${url.replace(/\/$/, "")}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(90_000),
+    });
+  } catch (e) {
+    throw new Error(`Sign service unreachable: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (!res.ok) throw new Error(`Sign service HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  return (await res.json()) as Record<string, unknown>;
+}
+
+type SignSet = { name: string; speak: string; samples: { landmarks: { x: number; y: number }[]; aspect: number }[] }[];
+
 export const recognize = internalAction({
   args: { captureId: v.id("sign_captures") },
   handler: async (ctx, args): Promise<null> => {
-    const job: { urls: string[] } | null = await ctx.runQuery(internal.signCamera.getForRecognition, args);
+    const job: { urls: string[]; teachSignId: Id<"sign_classes"> | null } | null = await ctx.runQuery(
+      internal.signCamera.getForRecognition,
+      args,
+    );
     if (!job) return null;
     const fail = async (error: string): Promise<null> => {
       await ctx.runMutation(internal.signCamera.saveResult, { ...args, error });
       return null;
     };
-
-    const url = process.env.SIGN_SERVICE_URL;
-    const token = process.env.SIGN_SERVICE_TOKEN;
-    if (!url || !token) return await fail("Convex env vars SIGN_SERVICE_URL and SIGN_SERVICE_TOKEN must be set");
     if (job.urls.length === 0) return await fail("No photos could be read");
+    const frames = job.urls.map((u: string) => ({ url: u }));
 
-    let body: Record<string, unknown>;
     try {
-      // Generous timeout: a scaled-to-zero service may need ~30 s to start
-      const res: Response = await fetch(`${url.replace(/\/$/, "")}/recognize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ frames: job.urls.map((u: string) => ({ url: u })) }),
-        signal: AbortSignal.timeout(90_000),
-      });
-      if (!res.ok) return await fail(`Sign service HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-      body = (await res.json()) as Record<string, unknown>;
-    } catch (e) {
-      return await fail(`Sign service unreachable: ${e instanceof Error ? e.message : String(e)}`);
-    }
+      if (job.teachSignId) {
+        // Teaching: keep the hand points of every photo that shows a hand
+        const body = await callService("/landmarks", { frames });
+        const found = (Array.isArray(body.frames) ? body.frames : []) as Record<string, unknown>[];
+        const samples = found
+          .filter((f) => f?.handFound === true && Array.isArray(f.landmarks) && typeof f.aspect === "number")
+          .map((f) => ({
+            landmarks: (f.landmarks as { x: number; y: number }[]).map((p) => ({ x: Number(p.x), y: Number(p.y) })),
+            aspect: f.aspect as number,
+          }));
+        await ctx.runMutation(internal.signCamera.saveTaught, {
+          captureId: args.captureId,
+          signId: job.teachSignId,
+          samples,
+          photos: found.length,
+        });
+        return null;
+      }
 
-    const str = (x: unknown) => (typeof x === "string" && x ? x : undefined);
-    const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
-    const perFrame = Array.isArray(body.perFrame) ? body.perFrame : [];
-    await ctx.runMutation(internal.signCamera.saveResult, {
-      ...args,
-      result: {
-        sign: str(body.sign),
-        mlName: str(body.mlName),
-        confidence: num(body.confidence),
-        votes: num(body.votes),
-        framesWithHand: num(body.framesWithHand),
-        reason: str(body.reason),
-        perFrame: perFrame.slice(0, MAX_FRAMES).map((f: Record<string, unknown>) => ({
-          handFound: f?.handFound === true,
-          sign: str(f?.sign),
-          confidence: num(f?.confidence),
-        })),
-      },
-    });
+      const signs: SignSet = await ctx.runQuery(internal.signs.getSignSet, {});
+      // No signs taught yet -> the service falls back to its bundled starter signs
+      const body = await callService("/recognize", signs.length ? { frames, signs } : { frames });
+      const str = (x: unknown) => (typeof x === "string" && x ? x : undefined);
+      const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
+      const perFrame = Array.isArray(body.perFrame) ? body.perFrame : [];
+      await ctx.runMutation(internal.signCamera.saveResult, {
+        ...args,
+        result: {
+          sign: str(body.sign),
+          mlName: str(body.mlName),
+          speak: str(body.speak),
+          confidence: num(body.confidence),
+          votes: num(body.votes),
+          framesWithHand: num(body.framesWithHand),
+          reason: str(body.reason),
+          perFrame: perFrame.slice(0, MAX_FRAMES).map((f: Record<string, unknown>) => ({
+            handFound: f?.handFound === true,
+            sign: str(f?.sign),
+            confidence: num(f?.confidence),
+          })),
+        },
+      });
+    } catch (e) {
+      return await fail(e instanceof Error ? e.message : String(e));
+    }
     return null;
+  },
+});
+
+export const saveTaught = internalMutation({
+  args: {
+    captureId: v.id("sign_captures"),
+    signId: v.id("sign_classes"),
+    samples: v.array(v.object({ landmarks: v.array(v.object({ x: v.number(), y: v.number() })), aspect: v.number() })),
+    photos: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const capture = await ctx.db.get(args.captureId);
+    if (!capture || capture.status !== "recognizing") return;
+    const finishedAt = Date.now();
+    if (!(await ctx.db.get(args.signId))) {
+      await ctx.db.patch(capture._id, { status: "failed", error: "The sign was deleted", finishedAt });
+      return;
+    }
+    const stored = await storeSamples(ctx, args.signId, args.samples, "teddy", capture._id);
+    await ctx.db.patch(capture._id, {
+      status: "done",
+      finishedAt,
+      taughtSamples: stored,
+      framesWithHand: args.samples.length,
+      reason:
+        args.samples.length === 0
+          ? "no hand found in any photo"
+          : stored === 0
+            ? "this sign already has the maximum number of examples"
+            : undefined,
+    });
   },
 });
 
@@ -328,9 +411,21 @@ export const saveResult = internalMutation({
       await ctx.db.patch(capture._id, { status: "failed", error: args.error ?? "No result", finishedAt });
       return;
     }
-    const { result } = args;
-    // Sign -> text -> speech: the teddy says the recognised sign
-    const speechCommandId = result.sign ? await queueSpeech(ctx, { text: result.sign }) : undefined;
-    await ctx.db.patch(capture._id, { ...result, status: "done", finishedAt, speechCommandId });
+    const { speak, ...result } = args.result;
+    // Sign -> text -> speech: the teddy says the sign's text, or that it couldn't read it
+    const confident = result.sign !== undefined && result.confidence >= MIN_SPEAK_CONFIDENCE;
+    if (result.sign && !confident) {
+      result.reason = `not sure it was "${result.sign}" (${Math.round(result.confidence * 100)}%)`;
+    }
+    const spoken = confident ? (speak ?? result.sign!) : NOT_RECOGNISED_SPEECH;
+    const speechCommandId = await queueSpeech(ctx, { text: spoken });
+    await ctx.db.patch(capture._id, {
+      ...result,
+      sign: confident ? result.sign : undefined,
+      status: "done",
+      finishedAt,
+      speechCommandId,
+      spoken,
+    });
   },
 });

@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, Camera, CheckCircle2, Loader2, Volume2, XCircle } from "lucide-react";
+import { Camera, CheckCircle2, ListChecks, Loader2, Volume2, XCircle } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import { formatAgo, formatWhen, useNow } from "@/utils/alertDisplay";
+import { PageHeader, Screen, buttonStyle, cardStyle } from "@/components/ui";
 
 const STEPS: Record<string, string> = {
   triggering: "Waiting for the camera…",
@@ -16,7 +17,8 @@ const STEPS: Record<string, string> = {
 
 export default function TeddySignPage() {
   const now = useNow(1_000);
-  const captures = useQuery(api.signCamera.recentCaptures);
+  const allCaptures = useQuery(api.signCamera.recentCaptures);
+  const captures = allCaptures?.filter((c) => !c.teachSignId); // teaching recordings live on the signs page
   const requestCapture = useMutation(api.signCamera.requestCapture);
   const [requesting, setRequesting] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -36,19 +38,19 @@ export default function TeddySignPage() {
     }
   };
 
-  const card: React.CSSProperties = {
-    backgroundColor: "var(--card-bg, #fff)", borderRadius: "20px", padding: "20px",
-    boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
-  };
+  const card: React.CSSProperties = { ...cardStyle, padding: "20px" };
 
   return (
-    <div style={{ padding: "20px", paddingBottom: "120px", minHeight: "100vh", backgroundColor: "var(--bg-main)", display: "flex", flexDirection: "column", gap: "16px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-        <Link href="/sign" aria-label="Back" style={{ color: "var(--text-main)", display: "flex" }}>
-          <ArrowLeft size={24} />
-        </Link>
-        <h1 style={{ margin: 0, fontSize: "1.5rem", color: "var(--text-main)" }}>Teddy Sign Reader</h1>
-      </div>
+    <Screen>
+      <PageHeader
+        title="Teddy Sign Reader"
+        backHref="/additionals"
+        right={
+          <Link href="/teddy-sign/signs" style={buttonStyle("secondary", { small: true })}>
+            <ListChecks size={16} /> Signs
+          </Link>
+        }
+      />
 
       <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem", lineHeight: 1.5 }}>
         Show a sign to the teddy, then tap the button. The teddy&apos;s camera takes 5 photos, the sign is
@@ -102,7 +104,7 @@ export default function TeddySignPage() {
               </div>
               {latest.speechCommandId && (
                 <div style={{ marginTop: "8px", fontSize: "0.85rem", color: "#4F46E5", display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                  <Volume2 size={16} /> Sent to the teddy&apos;s speaker
+                  <Volume2 size={16} /> Teddy says “{latest.spoken ?? latest.sign}”
                 </div>
               )}
             </div>
@@ -113,6 +115,9 @@ export default function TeddySignPage() {
                 <div style={{ fontWeight: 600, color: "var(--text-main)" }}>No sign recognised</div>
                 <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                   {latest.reason ?? "Try again with the hand clearly in view"}
+                </div>
+                <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "4px" }}>
+                  Tip: whole hand and wrist in the middle of the picture, light in front of the hand.
                 </div>
               </div>
             </div>
@@ -148,6 +153,6 @@ export default function TeddySignPage() {
       )}
 
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-    </div>
+    </Screen>
   );
 }

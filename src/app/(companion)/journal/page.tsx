@@ -27,7 +27,7 @@ export default function JournalPage() {
 
   const currentHour = new Date().getHours();
   const greeting = currentHour < 12 ? t('journal.morning') : currentHour < 18 ? t('journal.afternoon') : t('journal.evening');
-  const userName = user?.name ? user.name.split(" ")[0] : "Budi";
+  const userName = user?.name ? user.name.split(" ")[0] : "";
 
   const today = new Date();
   const dateOptions: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
@@ -84,7 +84,7 @@ export default function JournalPage() {
         {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "30px" }}>
           <div>
-            <h1 style={{ margin: "0 0 4px 0", fontSize: "1.8rem", fontWeight: 800, color: "#222" }}>{greeting}, {userName}</h1>
+            <h1 style={{ margin: "0 0 4px 0", fontSize: "1.8rem", fontWeight: 800, color: "#222" }}>{greeting}{userName ? `, ${userName}` : ""}</h1>
             <p style={{ margin: 0, fontSize: "0.85rem", color: "#666", fontWeight: 500 }}>{dateString}</p>
           </div>
           <div style={{ width: "48px", height: "48px", borderRadius: "50%", backgroundColor: "#e2e8f0", overflow: "hidden", border: "2px solid white", boxShadow: "0 4px 10px rgba(0,0,0,0.1)" }}>

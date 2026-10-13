@@ -1,7 +1,6 @@
 export const ml = {
   home: {
     greeting: "സ്വാഗതം",
-    name: "ജോബ്സ്",
     quickActions: "പ്രവർത്തനങ്ങൾ",
     overview: "അവലോകനം",
     gpsFencing: "ജിപിഎസ് ഫെൻസിംഗ്",
@@ -16,6 +15,8 @@ export const ml = {
     visionAi: "വിഷൻ എഐ",
     dailyJournal: "പ്രതിദിന ജേണൽ",
     habitAnalytics: "ശീല വിശകലനം",
+    fallMonitor: "വീഴ്ച നിരീക്ഷണം",
+    teddySign: "ടെഡി സൈൻ റീഡർ",
     cryMonitor: "ക്രൈ മോണിറ്റർ",
     autoSoothe: "ഓട്ടോ-സൂത്ത്",
     

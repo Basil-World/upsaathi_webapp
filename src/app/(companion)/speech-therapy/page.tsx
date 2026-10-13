@@ -301,9 +301,6 @@ export default function SpeechTherapyPage() {
   // Reward popup
   const [pendingReward, setPendingReward] = useState<BoboReward | null>(null);
 
-  // Practice timer
-  const sessionStartRef = useRef<number>(Date.now());
-
   // Refresh game state from localStorage
   const refreshState = useCallback(() => {
     setGameState(getBoboState());
@@ -311,7 +308,6 @@ export default function SpeechTherapyPage() {
 
   useEffect(() => {
     refreshState();
-    sessionStartRef.current = Date.now();
   }, [refreshState]);
 
   // Current word
@@ -470,7 +466,7 @@ export default function SpeechTherapyPage() {
       {[
         { id: "home" as const, icon: Home, label: "Home" },
         { id: "adventure" as const, icon: Map, label: "Adventure" },
-        { id: "rewards" as const, icon: Gift, label: "Rewards" },
+        { id: "rewards" as const, icon: Gift, label: "Quests" },
         { id: "parent" as const, icon: Users, label: "Parent" },
       ].map((tab) => (
         <button
@@ -1457,29 +1453,6 @@ export default function SpeechTherapyPage() {
             ))}
 
             {/* Quest Reward */}
-            <div
-              style={{
-                background: allDone ? C.greenLight : C.orangeLight,
-                borderRadius: 16,
-                padding: "14px 18px",
-                marginTop: 16,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <span style={{ fontWeight: 800, fontSize: "0.9rem", color: C.text }}>
-                🎁 QUEST REWARD
-              </span>
-              <div style={{ display: "flex", gap: 12 }}>
-                <span style={{ fontWeight: 800, fontSize: "0.85rem", color: "#B8860B" }}>
-                  ⭐ +20
-                </span>
-                <span style={{ fontWeight: 800, fontSize: "0.85rem", color: "#2E7D32" }}>
-                  🪙 +10
-                </span>
-              </div>
-            </div>
           </div>
         </div>
 
@@ -1492,9 +1465,6 @@ export default function SpeechTherapyPage() {
   // SCREEN 10: PARENT DASHBOARD
   // ══════════════════════════
   const renderParentDashboard = () => {
-    const practiceMinutes = Math.round(
-      (Date.now() - sessionStartRef.current) / 60000
-    );
     const needsPractice = getWordsNeedingPractice(gameState);
 
     // Compute skill percentages from word accuracy map
@@ -1503,8 +1473,6 @@ export default function SpeechTherapyPage() {
       ? Math.round(accuracies.reduce((a, b) => a + b, 0) / accuracies.length)
       : 0;
     const wordsPct = Math.min(100, Math.round((gameState.totalWordsPracticed / 20) * 100));
-    const phrasesPct = Math.min(100, Math.round(avgAccuracy * 0.75));
-    const convPct = Math.min(100, Math.round(avgAccuracy * 0.5));
 
     return (
       <div style={{ background: C.bg, minHeight: "100dvh", paddingBottom: 100 }}>
@@ -1514,7 +1482,7 @@ export default function SpeechTherapyPage() {
             Good job, Parent! 👋
           </h2>
           <p style={{ margin: 0, fontSize: "0.85rem", color: C.textMuted, fontWeight: 600 }}>
-            Here&apos;s Bobo&apos;s progress
+            Here&apos;s your child&apos;s progress
           </p>
         </div>
 
@@ -1523,7 +1491,7 @@ export default function SpeechTherapyPage() {
           {[
             { label: "Words Practiced", value: gameState.totalWordsPracticed, icon: "📝" },
             { label: "Successful", value: gameState.totalSuccessful, icon: "✅" },
-            { label: "Practice Time", value: `${practiceMinutes}m`, icon: "⏰" },
+            { label: "Avg. Accuracy", value: `${avgAccuracy}%`, icon: "🎯" },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -1558,16 +1526,13 @@ export default function SpeechTherapyPage() {
             }}
           >
             <h3 style={{ margin: "0 0 16px", fontSize: "1rem", fontWeight: 800, color: C.text }}>
-              Progress by Skills
+              Progress
             </h3>
             <div style={{ marginBottom: 14 }}>
-              <ProgressBar current={wordsPct} max={100} color={C.blue} height={10} label="Words" />
-            </div>
-            <div style={{ marginBottom: 14 }}>
-              <ProgressBar current={phrasesPct} max={100} color={C.green} height={10} label="Phrases" />
+              <ProgressBar current={wordsPct} max={100} color={C.blue} height={10} label="Words practiced (goal 20)" />
             </div>
             <div>
-              <ProgressBar current={convPct} max={100} color={C.orange} height={10} label="Conversation" />
+              <ProgressBar current={avgAccuracy} max={100} color={C.green} height={10} label="Pronunciation accuracy" />
             </div>
           </div>
         </div>

@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
-import { Bell, Activity, ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
+import { Bell, Activity, ChevronDown, ChevronUp } from "lucide-react";
+import { PageHeader, Screen } from "@/components/ui";
 import { useRouter } from "next/navigation";
 import { alertRoute, alertTitle, formatWhen, lastSeenAt, useNow } from "@/utils/alertDisplay";
 
@@ -19,24 +20,8 @@ export default function AlertsPage() {
   const displayedAlerts = alerts ? (isExpanded ? alerts : alerts.slice(0, 5)) : [];
 
   return (
-    <div style={{ padding: "20px", paddingBottom: "100px", minHeight: "100vh", backgroundColor: "var(--bg-main)" }}>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "30px" }}>
-        <button
-          onClick={() => router.back()}
-          style={{
-            background: "none",
-            border: "none",
-            color: "var(--text-main)",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center"
-          }}
-        >
-          <ArrowLeft size={24} />
-        </button>
-        <h1 style={{ margin: 0, fontSize: "1.5rem", color: "var(--text-main)" }}>Notifications</h1>
-      </div>
+    <Screen>
+      <PageHeader title="Notifications" backHref="/" />
 
       {/* Alerts List */}
       <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -115,6 +100,6 @@ export default function AlertsPage() {
           </>
         )}
       </div>
-    </div>
+    </Screen>
   );
 }

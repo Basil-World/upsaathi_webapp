@@ -91,9 +91,29 @@ export default defineSchema({
     ),
     error: v.optional(v.string()),
     speechCommandId: v.optional(v.id("hardware_commands")),
+    spoken: v.optional(v.string()), // what the teddy was asked to say
+    teachSignId: v.optional(v.id("sign_classes")), // set: these photos teach this sign instead
+    taughtSamples: v.optional(v.number()),
   })
     .index("by_createdAt", ["createdAt"])
     .index("by_deviceId_and_createdAt", ["deviceId", "createdAt"]),
+  // Signs the teddy can recognise. Each has examples (sign_samples) taught from the
+  // teddy camera or a phone; recognition compares photos with all examples.
+  sign_classes: defineTable({
+    name: v.string(), // shown in the app, e.g. 'Water'
+    key: v.string(), // lower-cased name, unique
+    speak: v.string(), // what the teddy says, e.g. 'I want water'
+    sampleCount: v.number(),
+    createdAt: v.number(),
+  }).index("by_key", ["key"]),
+  sign_samples: defineTable({
+    signId: v.id("sign_classes"),
+    landmarks: v.array(v.object({ x: v.number(), y: v.number() })), // 21 MediaPipe hand points, 0..1
+    aspect: v.number(), // width / height of the photo the points come from
+    source: v.string(), // 'teddy' | 'phone' | 'starter'
+    captureId: v.optional(v.id("sign_captures")),
+    createdAt: v.number(),
+  }).index("by_signId", ["signId"]),
   device_heartbeats: defineTable({
     deviceId: v.string(), // e.g., 'teddy-esp32'
     lastSeen: v.number(),
