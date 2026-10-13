@@ -129,28 +129,6 @@ export function EmptyState({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Coloured icon tile used on the hub pages (Home, More). */
-export function HubTile({ href, label, color, icon }: { href: string; label: string; color: string; icon: React.ReactNode }) {
-  return (
-    <Link href={href} style={{ textDecoration: "none", color: "inherit" }}>
-      <div
-        style={{
-          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "14px",
-          backgroundColor: "var(--card-bg)", borderRadius: "20px", padding: "20px 10px", height: "100%",
-          boxShadow: "0 6px 20px rgba(0,0,0,0.06)",
-        }}
-      >
-        <div style={{ width: "64px", height: "64px", borderRadius: "50%", backgroundColor: color, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          {icon}
-        </div>
-        <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "#555", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "center" }}>
-          {label}
-        </span>
-      </div>
-    </Link>
-  );
-}
-
 /** The red/yellow/blue brand wave shown at the top of the hub pages. */
 export function BrandWave() {
   return (

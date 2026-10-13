@@ -1,4 +1,4 @@
-import { query, mutation, internalMutation } from "./_generated/server";
+import { action, query, mutation, internalMutation } from "./_generated/server";
 import { queueSpeech } from "./speaker";
 import { upsertHeartbeat } from "./heartbeats";
 import { v } from "convex/values";
@@ -112,5 +112,31 @@ export const ackCommand = internalMutation({
     if (!command) return false;
     await ctx.db.patch(id, { ackedAt: Date.now() });
     return true;
+  },
+});
+
+// Devices page: sends a test alert through the same HTTP endpoint the teddy's sensors
+// use (/api/cry-detected or /api/fall-detected). "[STATUS TEST]" alerts are hidden
+// from the app. Runs server-side so the browser's CORS rules don't apply.
+export const testSensorEndpoint = action({
+  args: { kind: v.union(v.literal("cry"), v.literal("fall")) },
+  handler: async (_ctx, args): Promise<{ ok: boolean; detail: string }> => {
+    const site = process.env.CONVEX_SITE_URL;
+    if (!site) return { ok: false, detail: "CONVEX_SITE_URL is not available" };
+    const started = Date.now();
+    try {
+      const res = await fetch(`${site}/api/${args.kind}-detected`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: `[STATUS TEST] Devices page ${args.kind} test`, confidence: 0.99 }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const ms = Date.now() - started;
+      return res.ok
+        ? { ok: true, detail: `The ${args.kind} alert endpoint accepted a test alert (${ms} ms). It's hidden from the app.` }
+        : { ok: false, detail: `The ${args.kind} endpoint answered HTTP ${res.status}` };
+    } catch (e) {
+      return { ok: false, detail: `Could not reach the ${args.kind} endpoint: ${e instanceof Error ? e.message : String(e)}` };
+    }
   },
 });

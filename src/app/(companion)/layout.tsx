@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "../globals.css";
 import Navigation from "@/components/Navigation";
-import { LanguageProvider } from "@/context/LanguageContext";
 import ConvexClientProvider from "@/components/ConvexClientProvider";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -15,8 +14,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Upsaathi - Caregiver Companion",
-  description: "A modern, mobile-first companion app for caregivers.",
+  title: "Upsaathi",
+  description: "Teddy companion: cry and fall alerts, reminders and sign to speech.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -34,14 +33,10 @@ export default function RootLayout({
     <html lang="en">
       <body className={inter.className}>
         <ConvexClientProvider>
-          <LanguageProvider>
-            <div className="app-container">
-              <main className="main-content">
-                {children}
-              </main>
-              <Navigation />
-            </div>
-          </LanguageProvider>
+          <div className="app-container">
+            <main className="main-content">{children}</main>
+            <Navigation />
+          </div>
         </ConvexClientProvider>
       </body>
     </html>

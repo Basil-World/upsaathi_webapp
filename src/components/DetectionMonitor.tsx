@@ -8,8 +8,8 @@ import { CheckCircle2, ChevronLeft, Phone, UserPlus } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
-import { useSafetyProfile } from "@/hooks/useSafetyProfile";
-import { hasEmergencyContact, telHref } from "@/utils/safetyProfile";
+import { useEmergencyContact } from "@/hooks/useEmergencyContact";
+import { telHref } from "@/utils/emergencyContact";
 import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
 
 type HistoryQuery = FunctionReference<"query", "public", Record<string, never>, Doc<"alerts">[]>;
@@ -32,7 +32,7 @@ export function DetectionMonitor(props: {
 }) {
   const { type, icon: Icon } = props;
   const now = useNow(5_000);
-  const profile = useSafetyProfile();
+  const savedContact = useEmergencyContact();
   const [showAll, setShowAll] = useState(false);
   const [resolving, setResolving] = useState(false);
   const spokenAlertId = useRef<string | null>(null);
@@ -59,10 +59,8 @@ export function DetectionMonitor(props: {
     }
   };
 
-  const contact = hasEmergencyContact(profile) ? profile : null;
-  const contactLabel = contact
-    ? `Call ${contact.primaryContactName || contact.primaryContactPhone}`
-    : "Add an emergency contact";
+  const contact = savedContact.phone ? savedContact : null;
+  const contactLabel = contact ? `Call ${contact.name || contact.phone}` : "Add an emergency contact";
 
   if (active) {
     return (
@@ -86,7 +84,7 @@ export function DetectionMonitor(props: {
           <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success", { full: true }), padding: "18px", opacity: resolving ? 0.6 : 1 }}>
             <CheckCircle2 size={22} /> {resolving ? "Clearing…" : props.checkedLabel}
           </button>
-          <Link href={contact ? telHref(contact.primaryContactPhone) : "/teddy-qr"} style={{ ...buttonStyle("danger", { full: true }), padding: "18px" }}>
+          <Link href={contact ? telHref(contact.phone) : "/devices#contact"} style={{ ...buttonStyle("danger", { full: true }), padding: "18px" }}>
             {contact ? <Phone size={22} /> : <UserPlus size={22} />} {contactLabel}
           </Link>
         </div>
@@ -98,7 +96,7 @@ export function DetectionMonitor(props: {
   const rows = history ? (showAll ? history : history.slice(0, 5)) : [];
   return (
     <Screen>
-      <PageHeader title={props.title} backHref="/additionals" />
+      <PageHeader title={props.title} backHref="/" />
 
       <div style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "14px" }}>
         <div style={{ width: "52px", height: "52px", borderRadius: "50%", backgroundColor: colors.successSoft, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -111,7 +109,7 @@ export function DetectionMonitor(props: {
       </div>
 
       {!contact && (
-        <Link href="/teddy-qr" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", backgroundColor: colors.warningSoft, color: "#92400E", fontSize: "0.9rem" }}>
+        <Link href="/devices#contact" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", backgroundColor: colors.warningSoft, color: "#92400E", fontSize: "0.9rem" }}>
           <UserPlus size={20} /> Add an emergency contact so you can call them from an alert.
         </Link>
       )}

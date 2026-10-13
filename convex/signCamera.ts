@@ -1,4 +1,4 @@
-import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
@@ -100,6 +100,50 @@ export const recentCaptures = query({
         ),
       })),
     );
+  },
+});
+
+// Devices page: is the sign service configured, and how did the camera get its last request?
+export const pipelineStatus = query({
+  args: {},
+  handler: async (ctx) => {
+    const recent = await ctx.db.query("sign_captures").withIndex("by_createdAt").order("desc").take(20);
+    const last = recent.find((c) => c.source === "app");
+    return {
+      signServiceConfigured: Boolean(process.env.SIGN_SERVICE_URL && process.env.SIGN_SERVICE_TOKEN),
+      lastRequest: last
+        ? {
+            createdAt: last.createdAt,
+            status: last.status,
+            pickedUpAt: last.pickedUpAt ?? null, // camera fetched it over HTTPS
+            mqttPublishedAt: last.triggeredAt && !last.pickedUpAt ? last.triggeredAt : null,
+            mqttError: last.triggerError ?? null,
+            photos: last.frames.length,
+            error: last.error ?? null,
+          }
+        : null,
+    };
+  },
+});
+
+// Devices page "Test" for the sign service: calls its /health endpoint.
+export const checkSignService = action({
+  args: {},
+  handler: async (): Promise<{ ok: boolean; detail: string }> => {
+    const url = process.env.SIGN_SERVICE_URL;
+    if (!url || !process.env.SIGN_SERVICE_TOKEN) {
+      return { ok: false, detail: "Not set up: SIGN_SERVICE_URL and SIGN_SERVICE_TOKEN are missing in Convex" };
+    }
+    const started = Date.now();
+    try {
+      const res = await fetch(`${url.replace(/\/$/, "")}/health`, { signal: AbortSignal.timeout(30_000) });
+      if (!res.ok) return { ok: false, detail: `Sign service answered HTTP ${res.status}` };
+      const body = (await res.json()) as { signs?: unknown[] };
+      const signs = Array.isArray(body.signs) ? body.signs.length : 0;
+      return { ok: true, detail: `Online · ${signs} built-in signs · ${Date.now() - started} ms` };
+    } catch (e) {
+      return { ok: false, detail: `Unreachable: ${e instanceof Error ? e.message : String(e)}` };
+    }
   },
 });
 
