@@ -128,10 +128,11 @@ function SafetyCardContent() {
         </h1>
         {profile.nickname && (
           <p style={{ margin: "0 0 10px", fontSize: "0.9rem", color: "#FEE2E2", fontStyle: "italic" }}>
-            Answers to: "{profile.nickname}"
+            Answers to: &ldquo;{profile.nickname}&rdquo;
           </p>
         )}
 
+        {profile.bloodGroup && profile.bloodGroup !== "Unknown" && (
         <div style={{ display: "flex", justifyContent: "center", gap: "8px" }}>
           <span
             style={{
@@ -146,6 +147,7 @@ function SafetyCardContent() {
             🩸 Blood Group: {profile.bloodGroup}
           </span>
         </div>
+        )}
       </div>
 
       <div style={{ padding: "20px 16px" }}>
