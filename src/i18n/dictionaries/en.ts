@@ -1,7 +1,6 @@
 export const en = {
   home: {
     greeting: "Welcome",
-    name: "Jobs",
     quickActions: "Actions",
     overview: "Overview",
     gpsFencing: "GPS Fencing",
@@ -16,6 +15,8 @@ export const en = {
     visionAi: "Vision AI",
     dailyJournal: "Daily Journal",
     habitAnalytics: "Habit Analytics",
+    fallMonitor: "Fall Monitor",
+    teddySign: "Teddy Sign Reader",
     cryMonitor: "Cry Monitor",
     autoSoothe: "Auto-Soothe",
     

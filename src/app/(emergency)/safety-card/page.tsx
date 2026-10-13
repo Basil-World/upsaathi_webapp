@@ -16,14 +16,14 @@ import {
 } from "lucide-react";
 import {
   TeddySafetyProfile,
-  DEFAULT_SAFETY_PROFILE,
+  EMPTY_SAFETY_PROFILE,
   decodeProfileFromQuery,
   getSafetyProfile,
 } from "@/utils/safetyProfile";
 
 function SafetyCardContent() {
   const searchParams = useSearchParams();
-  const [profile, setProfile] = useState<TeddySafetyProfile>(DEFAULT_SAFETY_PROFILE);
+  const [profile, setProfile] = useState<TeddySafetyProfile>(EMPTY_SAFETY_PROFILE);
   const [loaded, setLoaded] = useState<boolean>(false);
 
   useEffect(() => {
@@ -71,6 +71,15 @@ function SafetyCardContent() {
     return (
       <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--text-muted)" }}>
         Loading emergency safety card...
+      </div>
+    );
+  }
+
+  if (!profile.childName.trim() && !profile.primaryContactPhone.trim()) {
+    return (
+      <div style={{ padding: "60px 24px", textAlign: "center", color: "var(--text-muted)" }}>
+        <h1 style={{ fontSize: "1.4rem", color: "var(--text-main)" }}>Emergency card</h1>
+        <p>This link has no emergency information. Scan the QR code on the teddy again.</p>
       </div>
     );
   }

@@ -5,12 +5,10 @@ import { ConvexProvider, ConvexReactClient, useMutation, useQuery } from "convex
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { getMqttConfig } from "@/utils/mqttService";
 import {
   type CheckResult,
   type CheckStatus,
   DEFAULT_EXTERNAL_PROBES,
-  checkMqtt,
   checkPermission,
   formatAge,
   getConvexSiteUrl,
@@ -36,13 +34,11 @@ const CUSTOM_PROBES = getCustomProbes();
 const PERMISSIONS = [
   { key: "microphone", label: "Microphone (cry detection, speech therapy)" },
   { key: "camera", label: "Camera (sign-to-speech)" },
-  { key: "geolocation", label: "Location (GPS fencing)" },
 ] as const;
 const MANUAL_CHECKLIST = [
   "Teddy / ESP32 battery charged",
   "Speaker volume turned up",
-  "Demo phone and teddy on the same Wi-Fi / hotspot",
-  "Tunnels (ngrok / cloudflared) running and URLs match firmware",
+  "Teddy connected to Wi-Fi with internet",
   "Do Not Disturb on, screen auto-lock off",
 ];
 
@@ -78,10 +74,6 @@ const STATUS_TEXT: Record<CheckStatus, string> = {
   pending: "Checking",
   idle: "Not run",
 };
-
-function maskUrl(url: string) {
-  return url.replace(/\/\/[^@/]+@/, "//***@");
-}
 
 function useNow(intervalMs: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -177,19 +169,12 @@ function ConvexBackedDashboard({ client }: { client: ConvexReactClient }) {
 }
 
 function deriveConfigResults(): Results {
-  const mqttUrl = getMqttConfig().url;
   return {
     "convex.config": {
       label: "Deployment URL configured",
       ...(CONVEX_URL
         ? { status: "ok", detail: CONVEX_URL }
         : { status: "fail", detail: "NEXT_PUBLIC_CONVEX_URL is not set — run `npx convex dev` or add it to .env.local / Vercel" }),
-    },
-    "mqtt.config": {
-      label: "Broker URL configured",
-      ...(process.env.NEXT_PUBLIC_MQTT_URL
-        ? { status: "ok", detail: maskUrl(mqttUrl) }
-        : { status: "warn", detail: `NEXT_PUBLIC_MQTT_URL not set — using hard-coded fallback ${mqttUrl}` }),
     },
   };
 }
@@ -357,7 +342,6 @@ function Dashboard({ client, hw }: { client: ConvexReactClient | null; hw: Hardw
         return { status: "ok", detail: SITE_URL, latencyMs };
       });
     }
-    run("mqtt.broker", "Broker connect + echo", () => checkMqtt());
     for (const probe of CUSTOM_PROBES) {
       run(`net.custom.${probe.url}`, probe.name, () => probeHttp(probe.url));
     }
@@ -561,18 +545,7 @@ function Dashboard({ client, hw }: { client: ConvexReactClient | null; hw: Hardw
           </Section>
         )}
 
-        <Section title="MQTT broker (optional)" hint="Not used by reminders yet — the teddy polls Convex directly">
-          {row("mqtt.config")}
-          {row("mqtt.broker")}
-        </Section>
-
-        <Section title="Tunnels & external services" hint="Set NEXT_PUBLIC_HEALTH_PROBES to add your tunnel URLs">
-          {CUSTOM_PROBES.length === 0 && (
-            <p className={styles.empty}>
-              No tunnels configured. Add e.g.{" "}
-              <code>{`NEXT_PUBLIC_HEALTH_PROBES='[{"name":"ngrok","url":"https://…"}]'`}</code>
-            </p>
-          )}
+        <Section title="External services" hint="Extra URLs can be added with NEXT_PUBLIC_HEALTH_PROBES">
           {CUSTOM_PROBES.map((p) => row(`net.custom.${p.url}`))}
           {DEFAULT_EXTERNAL_PROBES.map((p) => row(`net.ext.${p.url}`))}
         </Section>

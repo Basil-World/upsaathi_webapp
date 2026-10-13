@@ -1,7 +1,6 @@
 export const hi = {
   home: {
     greeting: "स्वागत है",
-    name: "जॉब्स",
     quickActions: "कार्रवाइयां",
     overview: "अवलोकन",
     gpsFencing: "जीपीएस फेंसिंग",
@@ -16,6 +15,8 @@ export const hi = {
     visionAi: "विज़न एआई",
     dailyJournal: "दैनिक जर्नल",
     habitAnalytics: "आदत विश्लेषण",
+    fallMonitor: "गिरने की निगरानी",
+    teddySign: "टेडी साइन रीडर",
     cryMonitor: "क्राई मॉनिटर",
     autoSoothe: "ऑटो-सूथ",
     

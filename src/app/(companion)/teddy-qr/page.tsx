@@ -1,352 +1,226 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
+import { Check, Download, Edit2, ExternalLink, Plus, Share2, X } from "lucide-react";
+import { useSafetyProfile } from "@/hooks/useSafetyProfile";
 import {
-  ShieldAlert,
-  QrCode,
-  Download,
-  Printer,
-  ExternalLink,
-  Save,
-  Phone,
-  MapPin,
-  HeartPulse,
-  AlertTriangle,
-  Sparkles,
-  Check,
-  Copy,
-  Info,
-  Sliders,
-  MessageSquare,
-  Home,
-  Plus,
-  Share2,
-  Edit2,
-  ArrowLeft,
-} from "lucide-react";
-import {
-  TeddySafetyProfile,
   BLOOD_GROUPS,
   COMMON_WEAKNESS_PRESETS,
-  getSafetyProfile,
-  saveSafetyProfile,
+  TeddySafetyProfile,
   encodeProfileToUrl,
+  saveSafetyProfile,
 } from "@/utils/safetyProfile";
+import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
+
+// What the QR on the teddy's belly says. Plain text, so any phone camera shows it
+// even without internet. The full emergency card is shared as a link instead.
+function qrText(p: TeddySafetyProfile): string {
+  return [
+    `Name: ${p.childName}`,
+    p.primaryContactPhone && `Call: ${p.primaryContactName ? `${p.primaryContactName} ` : ""}${p.primaryContactPhone}`,
+    p.secondaryContactPhone && `Or: ${p.secondaryContactName ? `${p.secondaryContactName} ` : ""}${p.secondaryContactPhone}`,
+    p.homeAddress && `Address: ${p.homeAddress}`,
+    p.bloodGroup && p.bloodGroup !== "Unknown" && `Blood group: ${p.bloodGroup}`,
+    p.weaknesses.length > 0 && `Needs: ${p.weaknesses.join(", ")}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+const label: React.CSSProperties = { fontSize: "0.8rem", fontWeight: 600, color: "var(--text-secondary)", marginBottom: "4px", display: "block" };
 
 export default function TeddyQRPage() {
-  const [activeTab, setActiveTab] = useState<"badge" | "edit">("badge");
-  const [profile, setProfile] = useState<TeddySafetyProfile>(getSafetyProfile());
-  const [qrDataUrl, setQrDataUrl] = useState<string>("");
-  const [safetyCardUrl, setSafetyCardUrl] = useState<string>("");
-  const [savedNotice, setSavedNotice] = useState<boolean>(false);
-  const [copiedNotice, setCopiedNotice] = useState<boolean>(false);
-  const [customWeaknessInput, setCustomWeaknessInput] = useState<string>("");
-  const router = useRouter();
+  const saved = useSafetyProfile();
+  const [editing, setEditing] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
 
-  // Load and generate QR Code
+  const isEmpty = !saved.childName.trim() || !saved.primaryContactPhone.trim();
+
   useEffect(() => {
-    const saved = getSafetyProfile();
-    setProfile(saved);
-  }, []);
+    if (isEmpty) return;
+    let cancelled = false;
+    QRCode.toDataURL(qrText(saved), { errorCorrectionLevel: "M", margin: 2, width: 360 })
+      .then((url) => { if (!cancelled) setQrDataUrl(url); })
+      .catch(() => { if (!cancelled) setQrDataUrl(""); });
+    return () => { cancelled = true; };
+  }, [saved, isEmpty]);
 
-  // Update QR Code whenever profile updates
-  useEffect(() => {
-    const generateQR = async () => {
-      const plainText = `Name: ${profile.childName}
-Address: ${profile.homeAddress}
-Phone: ${profile.primaryContactPhone}
-Emergency Contact: ${profile.primaryContactName}
-Blood Group: ${profile.bloodGroup}`;
-
-      setSafetyCardUrl(plainText);
-
-      try {
-        // Primary: Level "M" (Standard 15% error recovery, optimal density and camera scanning)
-        const url = await QRCode.toDataURL(plainText, {
-          errorCorrectionLevel: "M",
-          margin: 2,
-          width: 320,
-          color: {
-            dark: "#000000",
-            light: "#FFFFFF",
-          },
-        });
-        setQrDataUrl(url);
-      } catch (err) {
-        console.warn("Retrying QR with Low error correction:", err);
-        try {
-          // Secondary: Level "L" (Max capacity ~3,000 chars)
-          const url = await QRCode.toDataURL(plainText, {
-            errorCorrectionLevel: "L",
-            margin: 2,
-            width: 320,
-            color: {
-              dark: "#1E1B4B",
-              light: "#FFFFFF",
-            },
-          });
-          setQrDataUrl(url);
-        } catch (retryErr) {
-          console.error("Final QR generation fallback error:", retryErr);
-        }
-      }
-    };
-    generateQR();
-  }, [profile]);
-
-  // Handle Form Submit
-  const handleSaveProfile = (e: React.FormEvent) => {
-    e.preventDefault();
-    saveSafetyProfile(profile);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 3000);
-    setActiveTab("badge");
+  const flash = (text: string) => {
+    setNotice(text);
+    setTimeout(() => setNotice(null), 2500);
   };
 
-  // Toggle Weakness Preset Chip
-  const toggleWeakness = (weakness: string) => {
-    const exists = profile.weaknesses.includes(weakness);
-    let updated: string[];
-    if (exists) {
-      updated = profile.weaknesses.filter((w) => w !== weakness);
-    } else {
-      updated = [...profile.weaknesses, weakness];
-    }
-    setProfile({ ...profile, weaknesses: updated });
-  };
-
-  // Add Custom Weakness
-  const handleAddCustomWeakness = () => {
-    if (!customWeaknessInput.trim()) return;
-    if (!profile.weaknesses.includes(customWeaknessInput.trim())) {
-      setProfile({
-        ...profile,
-        weaknesses: [...profile.weaknesses, customWeaknessInput.trim()],
-      });
-    }
-    setCustomWeaknessInput("");
-  };
-
-  // Remove Weakness
-  const handleRemoveWeakness = (item: string) => {
-    setProfile({
-      ...profile,
-      weaknesses: profile.weaknesses.filter((w) => w !== item),
-    });
-  };
-
-  // Download Badge Image
-  const handleDownloadQR = () => {
+  const download = () => {
     if (!qrDataUrl) return;
     const a = document.createElement("a");
     a.href = qrDataUrl;
-    a.download = `${profile.childName.replace(/\s+/g, "_")}_Teddy_Safety_QR.png`;
+    a.download = `${saved.childName.replace(/\s+/g, "_") || "teddy"}_safety_QR.png`;
     a.click();
   };
 
-  // Copy Public Link
-  const handleCopyLink = () => {
-    if (!safetyCardUrl) return;
-    navigator.clipboard.writeText(safetyCardUrl);
-    setCopiedNotice(true);
-    setTimeout(() => setCopiedNotice(false), 2500);
+  const share = async () => {
+    const url = encodeProfileToUrl(saved);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `${saved.childName} – emergency card`, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        flash("Emergency card link copied");
+      }
+    } catch {
+      // share sheet dismissed
+    }
   };
 
-  const { t } = require("@/context/LanguageContext").useLanguage();
+  if (editing || isEmpty) {
+    return (
+      <ProfileForm
+        initial={saved}
+        canCancel={!isEmpty}
+        onCancel={() => setEditing(false)}
+        onSave={(p) => {
+          saveSafetyProfile(p);
+          setEditing(false);
+          flash("Saved");
+        }}
+      />
+    );
+  }
 
   return (
-    <div style={{ position: "relative", minHeight: "100vh", backgroundColor: "#EA1212", display: "flex", flexDirection: "column" }}>
-      {/* Back Button */}
-      <button 
-        onClick={() => router.back()}
-        style={{
-          position: "absolute",
-          top: "20px",
-          left: "20px",
-          zIndex: 100,
-          background: "rgba(255, 255, 255, 0.2)",
-          border: "none",
-          borderRadius: "50%",
-          width: "40px",
-          height: "40px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "white",
-          cursor: "pointer",
-        }}
-      >
-        <ArrowLeft size={24} />
-      </button>
+    <Screen>
+      <PageHeader title="Teddy QR" backHref="/" />
+      <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+        Print this and put it on the teddy. Anyone who scans it sees who to call.
+      </p>
 
-      {/* Main Red Area with Centered QR Code */}
-      <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
-        <div
-          style={{
-            background: "#FFFFFF",
-            padding: "24px",
-            borderRadius: "32px",
-            boxShadow: "0 8px 32px rgba(0,0,0,0.15)",
-          }}
-        >
-          {qrDataUrl ? (
-            <img
-              src={qrDataUrl}
-              alt="QR Code"
-              style={{ width: "240px", height: "240px", display: "block", borderRadius: "10px" }}
-            />
-          ) : (
-            <div style={{ width: "240px", height: "240px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              Generating...
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Bottom White Sheet */}
-      <div
-        style={{
-          backgroundColor: "#FFFFFF",
-          borderRadius: "40px 40px 0 0",
-          padding: "20px 32px 100px 32px",
-          boxShadow: "0 -8px 24px rgba(0,0,0,0.08)",
-          display: "flex",
-          flexDirection: "column",
-          gap: "40px",
-        }}
-      >
-        {/* Action Buttons Row */}
-        <div style={{ display: "flex", justifyContent: "space-around", alignItems: "center" }}>
-          <button
-            onClick={() => alert("Downloading...")}
-            style={{
-              width: "64px",
-              height: "64px",
-              borderRadius: "50%",
-              backgroundColor: "#FFFFFF",
-              border: "none",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              color: "#2C3E50",
-              boxShadow: "0 12px 24px rgba(0,0,0,0.08), 0 4px 8px rgba(0,0,0,0.04)",
-              transition: "transform 0.2s ease"
-            }}
-          >
-            <Download size={26} strokeWidth={2.5} />
-          </button>
-          <button
-            onClick={() => setActiveTab(activeTab === "badge" ? "edit" : "badge")}
-            style={{
-              width: "64px",
-              height: "64px",
-              borderRadius: "50%",
-              backgroundColor: "#FFFFFF",
-              border: "none",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              color: "#2C3E50",
-              boxShadow: "0 12px 24px rgba(0,0,0,0.08), 0 4px 8px rgba(0,0,0,0.04)",
-              transition: "transform 0.2s ease"
-            }}
-          >
-            <Edit2 size={26} strokeWidth={2.5} />
-          </button>
-          <button
-            onClick={() => {
-              if (navigator.share) {
-                navigator.share({ title: 'Teddy QR Profile', url: safetyCardUrl }).catch(() => {});
-              } else {
-                navigator.clipboard.writeText(safetyCardUrl);
-                alert("Link copied to clipboard!");
-              }
-            }}
-            style={{
-              width: "64px",
-              height: "64px",
-              borderRadius: "50%",
-              backgroundColor: "#FFFFFF",
-              border: "none",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              color: "#2C3E50",
-              boxShadow: "0 12px 24px rgba(0,0,0,0.08), 0 4px 8px rgba(0,0,0,0.04)",
-              transition: "transform 0.2s ease"
-            }}
-          >
-            <Share2 size={26} strokeWidth={2.5} />
-          </button>
-        </div>
-
-        {/* Edit Form (Hidden by default, shown when settings clicked) */}
-        {activeTab === "edit" && (
-          <div style={{ maxHeight: "40vh", overflowY: "auto", padding: "4px" }}>
-            <form onSubmit={handleSaveProfile} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <div>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 600, marginBottom: "4px" }}>Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={profile.childName}
-                  onChange={(e) => setProfile({ ...profile, childName: e.target.value })}
-                  style={{ width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #CBD5E1", fontSize: "0.9rem" }}
-                />
-              </div>
-              <div>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 600, marginBottom: "4px" }}>Address</label>
-                <input
-                  type="text"
-                  value={profile.homeAddress}
-                  onChange={(e) => setProfile({ ...profile, homeAddress: e.target.value })}
-                  style={{ width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #CBD5E1", fontSize: "0.9rem" }}
-                />
-              </div>
-              <div>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 600, marginBottom: "4px" }}>Phone</label>
-                <input
-                  type="text"
-                  value={profile.primaryContactPhone}
-                  onChange={(e) => setProfile({ ...profile, primaryContactPhone: e.target.value })}
-                  style={{ width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #CBD5E1", fontSize: "0.9rem" }}
-                />
-              </div>
-              <div>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 600, marginBottom: "4px" }}>Emergency Contact Name</label>
-                <input
-                  type="text"
-                  value={profile.primaryContactName}
-                  onChange={(e) => setProfile({ ...profile, primaryContactName: e.target.value })}
-                  style={{ width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #CBD5E1", fontSize: "0.9rem" }}
-                />
-              </div>
-              <div>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 600, marginBottom: "4px" }}>Blood Group</label>
-                <input
-                  type="text"
-                  value={profile.bloodGroup}
-                  onChange={(e) => setProfile({ ...profile, bloodGroup: e.target.value })}
-                  style={{ width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #CBD5E1", fontSize: "0.9rem" }}
-                />
-              </div>
-              <button
-                type="submit"
-                style={{ background: "#334155", color: "white", padding: "12px", borderRadius: "10px", border: "none", fontWeight: "bold", cursor: "pointer" }}
-              >
-                Save Changes
-              </button>
-            </form>
-          </div>
+      <div style={{ ...cardStyle, display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+        {qrDataUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={qrDataUrl} alt="Teddy safety QR code" style={{ width: "100%", maxWidth: "280px", aspectRatio: "1" }} />
+        ) : (
+          <EmptyState>Creating QR code…</EmptyState>
         )}
-
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontWeight: 800, fontSize: "1.2rem", color: "var(--text-main)" }}>{saved.childName}</div>
+          <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+            {saved.primaryContactName ? `${saved.primaryContactName} · ` : ""}{saved.primaryContactPhone}
+          </div>
+        </div>
       </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+        <button onClick={download} disabled={!qrDataUrl} style={buttonStyle("primary")}><Download size={18} /> Download</button>
+        <button onClick={() => void share()} style={buttonStyle("secondary")}><Share2 size={18} /> Share card</button>
+        <button onClick={() => setEditing(true)} style={buttonStyle("secondary")}><Edit2 size={18} /> Edit details</button>
+        <a href={encodeProfileToUrl(saved)} target="_blank" rel="noreferrer" style={buttonStyle("secondary")}><ExternalLink size={18} /> Preview card</a>
+      </div>
+
+      {notice && (
+        <div style={{ ...cardStyle, backgroundColor: colors.successSoft, color: colors.success, display: "flex", alignItems: "center", gap: "8px", fontWeight: 600 }}>
+          <Check size={18} /> {notice}
+        </div>
+      )}
+    </Screen>
+  );
+}
+
+function ProfileForm({ initial, canCancel, onSave, onCancel }: {
+  initial: TeddySafetyProfile;
+  canCancel: boolean;
+  onSave: (p: TeddySafetyProfile) => void;
+  onCancel: () => void;
+}) {
+  const [p, setP] = useState<TeddySafetyProfile>(initial);
+  const [custom, setCustom] = useState("");
+  const set = <K extends keyof TeddySafetyProfile>(k: K, v: TeddySafetyProfile[K]) => setP((old) => ({ ...old, [k]: v }));
+  const toggleNeed = (w: string) =>
+    set("weaknesses", p.weaknesses.includes(w) ? p.weaknesses.filter((x) => x !== w) : [...p.weaknesses, w]);
+  const valid = p.childName.trim() && p.primaryContactPhone.trim();
+
+  const field = (key: keyof TeddySafetyProfile, title: string, placeholder = "", type = "text") => (
+    <div>
+      <label style={label}>{title}</label>
+      <input
+        style={inputStyle}
+        type={type}
+        placeholder={placeholder}
+        value={(p[key] as string | undefined) ?? ""}
+        onChange={(e) => set(key, e.target.value as never)}
+      />
     </div>
+  );
+
+  return (
+    <Screen>
+      <PageHeader title={canCancel ? "Edit details" : "Set up Teddy QR"} backHref={canCancel ? undefined : "/"} />
+      {!canCancel && (
+        <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+          Add your child&apos;s details and an emergency contact. They&apos;re saved only on this phone and printed on the teddy&apos;s QR code.
+        </p>
+      )}
+      <form
+        onSubmit={(e) => { e.preventDefault(); if (valid) onSave(p); }}
+        style={{ display: "flex", flexDirection: "column", gap: "16px" }}
+      >
+        <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div style={{ fontWeight: 700 }}>Child</div>
+          {field("childName", "Full name *", "e.g. Arjun Kumar")}
+          {field("nickname", "Nickname", "What they like to be called")}
+          <div>
+            <label style={label}>Blood group</label>
+            <select style={inputStyle} value={p.bloodGroup} onChange={(e) => set("bloodGroup", e.target.value)}>
+              {BLOOD_GROUPS.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+          </div>
+          {field("homeAddress", "Home address")}
+        </div>
+
+        <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div style={{ fontWeight: 700 }}>Emergency contacts</div>
+          {field("primaryContactName", "Main contact name")}
+          {field("primaryContactPhone", "Main contact phone *", "+91 …", "tel")}
+          {field("primaryRelationship", "Relationship", "e.g. Mother")}
+          {field("secondaryContactName", "Second contact name")}
+          {field("secondaryContactPhone", "Second contact phone", "+91 …", "tel")}
+          {field("doctorHospitalInfo", "Doctor / hospital")}
+        </div>
+
+        <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div style={{ fontWeight: 700 }}>Needs to know</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+            {[...COMMON_WEAKNESS_PRESETS, ...p.weaknesses.filter((w) => !COMMON_WEAKNESS_PRESETS.includes(w))].map((w) => {
+              const on = p.weaknesses.includes(w);
+              return (
+                <button type="button" key={w} onClick={() => toggleNeed(w)}
+                  style={{ padding: "8px 12px", borderRadius: "999px", fontSize: "0.8rem", cursor: "pointer", fontFamily: "inherit",
+                    border: `1px solid ${on ? colors.primary : colors.border}`, backgroundColor: on ? colors.primarySoft : "#fff", color: on ? colors.primary : "var(--text-main)" }}>
+                  {on ? "✓ " : ""}{w}
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input style={inputStyle} placeholder="Add something else" value={custom} onChange={(e) => setCustom(e.target.value)} />
+            <button type="button" aria-label="Add" style={buttonStyle("secondary", { small: true })}
+              onClick={() => { const c = custom.trim(); if (c && !p.weaknesses.includes(c)) set("weaknesses", [...p.weaknesses, c]); setCustom(""); }}>
+              <Plus size={18} />
+            </button>
+          </div>
+          <div>
+            <label style={label}>How to calm them</label>
+            <textarea style={{ ...inputStyle, minHeight: "80px", resize: "vertical" }} value={p.soothingInstructions}
+              onChange={(e) => set("soothingInstructions", e.target.value)} placeholder="e.g. Speak softly, let them hold the teddy" />
+          </div>
+        </div>
+
+        <div style={{ display: "flex", gap: "10px" }}>
+          {canCancel && <button type="button" onClick={onCancel} style={{ ...buttonStyle("secondary"), flex: 1 }}><X size={18} /> Cancel</button>}
+          <button type="submit" disabled={!valid} style={{ ...buttonStyle("primary"), flex: 2, opacity: valid ? 1 : 0.5 }}><Check size={18} /> Save</button>
+        </div>
+      </form>
+    </Screen>
   );
 }

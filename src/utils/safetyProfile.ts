@@ -35,50 +35,68 @@ export const COMMON_WEAKNESS_PRESETS = [
 
 export const BLOOD_GROUPS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-", "Unknown"];
 
-export const DEFAULT_SAFETY_PROFILE: TeddySafetyProfile = {
-  childName: "Aarav Sharma",
-  nickname: "Aaru",
-  bloodGroup: "O+",
-  primaryContactName: "Priya Sharma",
-  primaryContactPhone: "+91 98765 43210",
-  primaryRelationship: "Mother",
-  secondaryContactName: "Rahul Sharma",
-  secondaryContactPhone: "+91 98765 43211",
-  secondaryRelationship: "Father",
-  homeAddress: "Flat 402, Green Meadows, 12th Main, Indiranagar, Bengaluru",
-  weaknesses: [
-    "Non-verbal / Speech delayed",
-    "Sensitive to sirens & loud sounds",
-    "Severe peanut allergy",
-  ],
-  customWeaknessText: "Comforted by soft music and his companion teddy.",
-  soothingInstructions:
-    "Aarav gets overwhelmed in crowded spaces. Speak in a gentle, low voice. Do not take away his teddy bear, as it provides sensory comfort.",
-  doctorHospitalInfo: "Dr. K. Mehta (Rainbow Children's Clinic) - +91 98450 11223",
-  updatedAt: Date.now(),
+export const EMPTY_SAFETY_PROFILE: TeddySafetyProfile = {
+  childName: "",
+  bloodGroup: "Unknown",
+  primaryContactName: "",
+  primaryContactPhone: "",
+  primaryRelationship: "",
+  homeAddress: "",
+  weaknesses: [],
+  soothingInstructions: "",
+  updatedAt: 0,
 };
 
 const STORAGE_KEY = "upsaathi_teddy_safety_profile";
+const CHANGE_EVENT = "upsaathi-safety-profile";
 
+// Earlier versions saved a made-up demo profile on first visit. Treat it as empty.
+const isOldDemoProfile = (p: Partial<TeddySafetyProfile>) =>
+  p.childName === "Aarav Sharma" && p.primaryContactPhone === "+91 98765 43210";
+
+let cachedRaw: string | null | undefined;
+let cachedProfile: TeddySafetyProfile = EMPTY_SAFETY_PROFILE;
+
+/** The parent's saved profile, or EMPTY_SAFETY_PROFILE. Stable object between changes. */
 export function getSafetyProfile(): TeddySafetyProfile {
-  if (typeof window === "undefined") return DEFAULT_SAFETY_PROFILE;
+  if (typeof window === "undefined") return EMPTY_SAFETY_PROFILE;
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_SAFETY_PROFILE));
-      return DEFAULT_SAFETY_PROFILE;
-    }
-    return JSON.parse(raw);
+    raw = localStorage.getItem(STORAGE_KEY);
   } catch {
-    return DEFAULT_SAFETY_PROFILE;
+    return EMPTY_SAFETY_PROFILE;
   }
+  if (raw === cachedRaw) return cachedProfile;
+  cachedRaw = raw;
+  try {
+    const parsed = raw ? (JSON.parse(raw) as Partial<TeddySafetyProfile>) : null;
+    cachedProfile = parsed && !isOldDemoProfile(parsed) ? { ...EMPTY_SAFETY_PROFILE, ...parsed } : EMPTY_SAFETY_PROFILE;
+  } catch {
+    cachedProfile = EMPTY_SAFETY_PROFILE;
+  }
+  return cachedProfile;
 }
 
 export function saveSafetyProfile(profile: TeddySafetyProfile): void {
   if (typeof window === "undefined") return;
   const updated = { ...profile, updatedAt: Date.now() };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  window.dispatchEvent(new Event(CHANGE_EVENT));
 }
+
+/** For useSyncExternalStore: re-read when this or another tab saves the profile. */
+export function subscribeSafetyProfile(onChange: () => void): () => void {
+  window.addEventListener(CHANGE_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(CHANGE_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+export const hasEmergencyContact = (p: TeddySafetyProfile) => p.primaryContactPhone.trim().length > 0;
+
+export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 
 /**
  * Compactly encodes safety profile for QR Code URL so any phone camera
@@ -87,7 +105,7 @@ export function saveSafetyProfile(profile: TeddySafetyProfile): void {
 export function encodeProfileToUrl(profile: TeddySafetyProfile, baseUrl?: string): string {
   const host =
     baseUrl ||
-    (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
+    (typeof window !== "undefined" ? window.location.origin : "");
 
   const compactPayload = {
     n: profile.childName,

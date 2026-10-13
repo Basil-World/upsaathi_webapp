@@ -1,24 +1,18 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, Camera, Loader2, Plus, Smartphone, Trash2, X } from "lucide-react";
+import { Camera, Loader2, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { PageHeader, Screen, cardStyle, inputStyle } from "@/components/ui";
 
 // Examples a sign needs before it is recognised reliably
 const GOOD_EXAMPLES = 15;
 const MIN_EXAMPLES = 5;
 
-const card: React.CSSProperties = {
-  backgroundColor: "var(--card-bg, #fff)", borderRadius: "20px", padding: "16px",
-  boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
-};
-const input: React.CSSProperties = {
-  width: "100%", padding: "12px", borderRadius: "12px", border: "1px solid #E2E8F0", fontSize: "1rem",
-  boxSizing: "border-box", backgroundColor: "var(--bg-main, #fff)", color: "var(--text-main)",
-};
+const card = cardStyle;
+const input = inputStyle;
 const smallButton = (color: string): React.CSSProperties => ({
   display: "inline-flex", alignItems: "center", gap: "6px", padding: "8px 12px", borderRadius: "12px",
   border: "none", backgroundColor: color, color: "#fff", fontSize: "0.85rem", fontWeight: 600, cursor: "pointer",
@@ -67,13 +61,8 @@ export default function SignsPage() {
     : undefined;
 
   return (
-    <div style={{ padding: "20px", paddingBottom: "120px", minHeight: "100vh", backgroundColor: "var(--bg-main)", display: "flex", flexDirection: "column", gap: "16px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-        <Link href="/teddy-sign" aria-label="Back" style={{ color: "var(--text-main)", display: "flex" }}>
-          <ArrowLeft size={24} />
-        </Link>
-        <h1 style={{ margin: 0, fontSize: "1.5rem", color: "var(--text-main)" }}>Teddy&apos;s signs</h1>
-      </div>
+    <Screen>
+      <PageHeader title="Teddy's signs" backHref="/teddy-sign" />
 
       <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem", lineHeight: 1.5 }}>
         Add a sign, then teach it: hold the sign in front of the teddy (or this phone) and record examples.
@@ -201,7 +190,7 @@ export default function SignsPage() {
 
       {phoneSign && <PhoneTeacher sign={phoneSign} onClose={() => setPhoneSign(null)} />}
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-    </div>
+    </Screen>
   );
 }
 

@@ -2,9 +2,11 @@
   --primary-color: #4F46E5; /* Indigo 600 */
   --primary-hover: #4338CA;
   --bg-color: #F8FAFC; /* Slate 50 */
+  --bg-main: var(--bg-color);
   --card-bg: #FFFFFF;
   --text-main: #1E293B; /* Slate 800 */
   --text-muted: #64748B; /* Slate 500 */
+  --text-secondary: var(--text-muted);
   --accent-success: #10B981; /* Emerald 500 */
   --accent-danger: #EF4444; /* Red 500 */
   --accent-warning: #F59E0B; /* Amber 500 */
@@ -148,38 +150,3 @@ p { color: var(--text-muted); margin-bottom: 1rem; }
   animation: wave-bounce 0.8s ease-in-out infinite;
 }
 
-/* Bottom Navigation */
-.bottom-nav {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: var(--card-bg);
-  display: flex;
-  justify-content: space-around;
-  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
-  box-shadow: 0 -4px 6px -1px rgb(0 0 0 / 0.05);
-  border-top-left-radius: var(--border-radius-lg);
-  border-top-right-radius: var(--border-radius-lg);
-}
-
-.nav-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  color: var(--text-muted);
-  text-decoration: none;
-  font-size: 0.75rem;
-  font-weight: 500;
-  transition: color 0.2s;
-  gap: 4px;
-}
-
-.nav-item.active {
-  color: var(--primary-color);
-}
-
-.nav-icon {
-  width: 24px;
-  height: 24px;
-}

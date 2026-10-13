@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Repeat, Trash2, X } from "lucide-react";
+import { Plus, Repeat, Trash2, X } from "lucide-react";
+import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 
@@ -77,37 +78,35 @@ export default function RemindersPage() {
   };
 
   return (
-    <div style={{ backgroundColor: "#FFFFFF", minHeight: "100vh", padding: "20px", paddingBottom: "180px", fontFamily: "sans-serif" }}>
-      {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "30px", marginTop: "10px" }}>
-        <h1 style={{ margin: 0, fontSize: "1.75rem", fontWeight: 700, color: "#111" }}>{activeTab}</h1>
-        <div style={{ display: "flex", gap: "12px" }}>
-          <button style={{ backgroundColor: "#F3F4F6", border: "none", padding: "8px 16px", borderRadius: "20px", fontSize: "0.85rem", fontWeight: 600, color: "#333", cursor: "pointer" }}>
-            Edit
+    <Screen>
+      <PageHeader
+        title="Reminders"
+        backHref="/"
+        right={
+          <button onClick={() => setShowAddModal(true)} style={buttonStyle("primary", { small: true })}>
+            <Plus size={16} /> Add
           </button>
-          <button 
-            onClick={() => setShowAddModal(true)}
-            style={{ backgroundColor: "#BEF264", border: "none", padding: "8px 16px", borderRadius: "20px", fontSize: "0.85rem", fontWeight: 600, color: "#111", cursor: "pointer", display: "flex", alignItems: "center", gap: "4px" }}
-          >
-            Add
-          </button>
-        </div>
-      </div>
+        }
+      />
+      <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+        At the set time the teddy says the reminder out loud.
+      </p>
 
       {/* Top Filter Tabs */}
-      <div style={{ backgroundColor: "#F9FAFB", padding: "6px", borderRadius: "30px", display: "flex", gap: "4px", marginBottom: "32px", alignSelf: "flex-start", width: "fit-content", boxShadow: "0 4px 12px rgba(0,0,0,0.02)" }}>
+      <div style={{ backgroundColor: "#EEF2F7", padding: "4px", borderRadius: "30px", display: "flex", gap: "4px", alignSelf: "flex-start" }}>
         {["Important", "General", "Daily Task"].map(tab => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
             style={{
               backgroundColor: activeTab === tab ? "#FFFFFF" : "transparent",
-              color: activeTab === tab ? "#111" : "#6B7280",
+              color: activeTab === tab ? colors.primary : colors.muted,
               border: "none",
-              padding: "10px 20px",
+              padding: "8px 16px",
               borderRadius: "24px",
               fontSize: "0.85rem",
               fontWeight: 600,
+              fontFamily: "inherit",
               cursor: "pointer",
               boxShadow: activeTab === tab ? "0 2px 8px rgba(0,0,0,0.05)" : "none",
               transition: "all 0.2s ease"
@@ -119,27 +118,25 @@ export default function RemindersPage() {
       </div>
 
       {/* Reminders List */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
         {reminders === undefined ? (
-          <p style={{ color: "#6B7280" }}>Loading...</p>
+          <EmptyState>Loading…</EmptyState>
         ) : groupedReminders.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "40px 20px", backgroundColor: "#F9FAFB", borderRadius: "20px" }}>
-            <p style={{ color: "#6B7280", margin: 0 }}>No reminders for {activeTab}</p>
-          </div>
+          <EmptyState>No {activeTab.toLowerCase()} reminders yet. Tap Add to create one.</EmptyState>
         ) : (
           groupedReminders.map((group, index) => (
             <div key={index}>
-              <h2 style={{ fontSize: "0.95rem", fontWeight: 600, color: "#333", margin: "0 0 12px 0" }}>{group.date}</h2>
+              <h2 style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: "0 0 10px 0" }}>{group.date}</h2>
               <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 {group.items.map(item => (
-                  <div key={item._id} style={{ backgroundColor: "#F9FAFB", borderRadius: "20px", padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", opacity: item.isActive ? 1 : 0.55 }}>
+                  <div key={item._id} style={{ ...cardStyle, padding: "14px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", opacity: item.isActive ? 1 : 0.55 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-                      <div style={{ fontSize: "1.5rem", width: "40px", height: "40px", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", borderRadius: "12px", boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}>
+                      <div style={{ fontSize: "1.5rem", width: "40px", height: "40px", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft, borderRadius: "12px" }}>
                         {item.icon}
                       </div>
                       <div>
-                        <h3 style={{ margin: "0 0 4px 0", fontSize: "1rem", fontWeight: 600, color: "#111" }}>{item.title}</h3>
-                        <p style={{ margin: 0, fontSize: "0.85rem", color: "#9CA3AF", fontWeight: 500, display: "flex", alignItems: "center", gap: "4px" }}>
+                        <h3 style={{ margin: "0 0 2px 0", fontSize: "1rem", fontWeight: 600, color: "var(--text-main)" }}>{item.title}</h3>
+                        <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: 500, display: "flex", alignItems: "center", gap: "4px" }}>
                           {item.time}
                           {item.repeatDaily && <Repeat size={12} aria-label="Repeats daily" />}
                           {!item.isActive && " · done"}
@@ -168,53 +165,53 @@ export default function RemindersPage() {
             <button onClick={() => { setShowAddModal(false); setSaveError(null); }} style={{ position: "absolute", top: "20px", right: "20px", background: "none", border: "none", cursor: "pointer", color: "#666" }}>
               <X size={24} />
             </button>
-            <h2 style={{ margin: "0 0 20px 0", fontSize: "1.25rem", color: "#111" }}>New {activeTab} Reminder</h2>
+            <h2 style={{ margin: "0 0 20px 0", fontSize: "1.25rem", color: "var(--text-main)" }}>New {activeTab.toLowerCase()} reminder</h2>
             <form onSubmit={handleAddSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               
               <div>
-                <label style={{ display: "block", fontSize: "0.85rem", color: "#666", marginBottom: "6px" }}>Title</label>
+                <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Title</label>
                 <input 
                   type="text" 
                   value={newReminder.title}
                   onChange={(e) => setNewReminder({...newReminder, title: e.target.value})}
                   placeholder="e.g. Grocery"
-                  style={{ width: "100%", padding: "12px", borderRadius: "12px", border: "1px solid #E5E7EB", fontSize: "1rem" }}
+                  style={inputStyle}
                   required
                 />
               </div>
 
               <div style={{ display: "flex", gap: "12px" }}>
                 <div style={{ flex: 1 }}>
-                  <label style={{ display: "block", fontSize: "0.85rem", color: "#666", marginBottom: "6px" }}>Time</label>
+                  <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Time</label>
                   <input 
                     type="time" 
                     value={newReminder.time}
                     onChange={(e) => setNewReminder({...newReminder, time: e.target.value})}
-                    style={{ width: "100%", padding: "12px", borderRadius: "12px", border: "1px solid #E5E7EB", fontSize: "1rem" }}
+                    style={inputStyle}
                     required
                   />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <label style={{ display: "block", fontSize: "0.85rem", color: "#666", marginBottom: "6px" }}>Date</label>
+                  <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Date</label>
                   <input 
                     type="date" 
                     value={newReminder.rawDate}
                     min={todayIso()}
                     disabled={newReminder.repeatDaily}
                     onChange={(e) => setNewReminder({ ...newReminder, rawDate: e.target.value })}
-                    style={{ width: "100%", padding: "12px", borderRadius: "12px", border: "1px solid #E5E7EB", fontSize: "1rem", fontFamily: "sans-serif" }}
+                    style={inputStyle}
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label style={{ display: "block", fontSize: "0.85rem", color: "#666", marginBottom: "6px" }}>Icon (Emoji)</label>
+                <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Icon (Emoji)</label>
                 <input 
                   type="text" 
                   value={newReminder.icon}
                   onChange={(e) => setNewReminder({...newReminder, icon: e.target.value})}
-                  style={{ width: "100%", padding: "12px", borderRadius: "12px", border: "1px solid #E5E7EB", fontSize: "1.5rem", textAlign: "center" }}
+                  style={{ ...inputStyle, fontSize: "1.5rem", textAlign: "center" }}
                   maxLength={2}
                   required
                 />
@@ -231,13 +228,13 @@ export default function RemindersPage() {
 
               {saveError && <p style={{ margin: 0, color: "#DC2626", fontSize: "0.85rem" }}>{saveError}</p>}
 
-              <button type="submit" style={{ width: "100%", padding: "14px", backgroundColor: "#BEF264", color: "#111", border: "none", borderRadius: "16px", fontSize: "1rem", fontWeight: 600, cursor: "pointer", marginTop: "8px" }}>
+              <button type="submit" style={{ ...buttonStyle("primary", { full: true }), marginTop: "8px" }}>
                 Save Reminder
               </button>
             </form>
           </div>
         </div>
       )}
-    </div>
+    </Screen>
   );
 }
