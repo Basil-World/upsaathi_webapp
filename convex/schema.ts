@@ -57,6 +57,9 @@ export default defineSchema({
     test: v.optional(v.boolean()), // true for status-dashboard speaker tests
     sentAt: v.optional(v.number()), // when the teddy fetched it via /api/hardware-sync
     ackedAt: v.optional(v.number()), // when the ESP32 confirmed playback
+    // Written by an older app build that was deployed here; kept so those rows still validate
+    deviceId: v.optional(v.string()),
+    messageId: v.optional(v.string()),
   }).index("by_status", ["status"]),
   // ESP32-CAM sign reading: one row per photo sequence.
   // triggering -> waiting_photos -> collecting -> recognizing -> done | failed
