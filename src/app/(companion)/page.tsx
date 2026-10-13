@@ -1,10 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "convex/react";
-import { AlertTriangle, Bell, BookOpen, ChevronRight, Cpu, Gamepad2, Hand, Radio } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, ChevronDown, ChevronRight, Cpu, Gamepad2, Hand, Radio } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { formatWhen, isActiveAlert, useNow } from "@/utils/alertDisplay";
 import { BrandWave, cardStyle, colors } from "@/components/ui";
@@ -69,6 +69,7 @@ function ComingSoonCard({ title, text, icon }: { title: string; text: string; ic
 
 export default function Home() {
   const now = useNow(10_000);
+  const [showSoon, setShowSoon] = useState(false);
   const alerts = useQuery(api.alerts.getAlerts);
   const reminders = useQuery(api.reminders.getReminders, {});
   const captures = useQuery(api.signCamera.recentCaptures);
@@ -149,13 +150,25 @@ export default function Home() {
           <ChevronRight size={20} color={colors.muted} />
         </Link>
 
-        <h2 style={{ margin: "12px 0 0", fontSize: "0.85rem", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+        <button
+          onClick={() => setShowSoon((v) => !v)}
+          aria-expanded={showSoon}
+          style={{
+            display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%",
+            marginTop: "4px", padding: "10px 4px", background: "none", border: "none", cursor: "pointer",
+            fontFamily: "inherit", fontSize: "0.85rem", fontWeight: 700, color: "var(--text-secondary)",
+            textTransform: "uppercase", letterSpacing: "0.5px",
+          }}
+        >
           Coming soon
-        </h2>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-          <ComingSoonCard title="Speech game" text="Fun word practice with the teddy" icon={<Gamepad2 size={22} />} />
-          <ComingSoonCard title="Daily journal" text="Routines and daily notes" icon={<BookOpen size={22} />} />
-        </div>
+          <ChevronDown size={20} style={{ transform: showSoon ? "rotate(180deg)" : "none", transition: "transform 0.2s ease" }} />
+        </button>
+        {showSoon && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+            <ComingSoonCard title="Speech game" text="Fun word practice with the teddy" icon={<Gamepad2 size={22} />} />
+            <ComingSoonCard title="Daily journal" text="Routines and daily notes" icon={<BookOpen size={22} />} />
+          </div>
+        )}
       </section>
     </div>
   );
