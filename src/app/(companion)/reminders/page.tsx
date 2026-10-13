@@ -88,9 +88,6 @@ export default function RemindersPage() {
           </button>
         }
       />
-      <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-        At the set time the teddy says the reminder out loud.
-      </p>
 
       {/* Top Filter Tabs */}
       <div style={{ backgroundColor: "#EEF2F7", padding: "4px", borderRadius: "30px", display: "flex", gap: "4px", alignSelf: "flex-start" }}>
@@ -122,7 +119,7 @@ export default function RemindersPage() {
         {reminders === undefined ? (
           <EmptyState>Loading…</EmptyState>
         ) : groupedReminders.length === 0 ? (
-          <EmptyState>No {activeTab.toLowerCase()} reminders yet. Tap Add to create one.</EmptyState>
+          <EmptyState>No reminders</EmptyState>
         ) : (
           groupedReminders.map((group, index) => (
             <div key={index}>
@@ -165,7 +162,7 @@ export default function RemindersPage() {
             <button onClick={() => { setShowAddModal(false); setSaveError(null); }} style={{ position: "absolute", top: "20px", right: "20px", background: "none", border: "none", cursor: "pointer", color: "#666" }}>
               <X size={24} />
             </button>
-            <h2 style={{ margin: "0 0 20px 0", fontSize: "1.25rem", color: "var(--text-main)" }}>New {activeTab.toLowerCase()} reminder</h2>
+            <h2 style={{ margin: "0 0 20px 0", fontSize: "1.25rem", color: "var(--text-main)" }}>New reminder</h2>
             <form onSubmit={handleAddSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               
               <div>
@@ -206,7 +203,7 @@ export default function RemindersPage() {
               </div>
 
               <div>
-                <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Icon (Emoji)</label>
+                <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Icon</label>
                 <input 
                   type="text" 
                   value={newReminder.icon}
