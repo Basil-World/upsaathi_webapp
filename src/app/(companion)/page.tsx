@@ -2,39 +2,126 @@
 
 import React from "react";
 import Link from "next/link";
-import { Bell, BookPlus, Gamepad2, MoreHorizontal, QrCode, Settings } from "lucide-react";
-import { useLanguage } from "@/context/LanguageContext";
-import { useSafetyProfile } from "@/hooks/useSafetyProfile";
-import { BrandWave, HubTile, roundIconButton } from "@/components/ui";
+import { useQuery } from "convex/react";
+import { AlertTriangle, Bell, ChevronRight, Cpu, Hand, Radio } from "lucide-react";
+import { api } from "../../../convex/_generated/api";
+import { formatWhen, isActiveAlert, useNow } from "@/utils/alertDisplay";
+import { BrandWave, cardStyle, colors } from "@/components/ui";
+
+const ONLINE_MS = 30_000;
+
+function FeatureCard(props: {
+  href: string;
+  title: string;
+  status: string;
+  color: string;
+  icon: React.ReactNode;
+  alarm?: boolean;
+}) {
+  return (
+    <Link href={props.href} style={{ textDecoration: "none", color: "inherit" }}>
+      <div
+        style={{
+          ...cardStyle,
+          height: "100%",
+          display: "flex",
+          flexDirection: "column",
+          gap: "12px",
+          backgroundColor: props.alarm ? colors.danger : "var(--card-bg)",
+          color: props.alarm ? "#fff" : "inherit",
+          boxShadow: "0 6px 20px rgba(0,0,0,0.06)",
+        }}
+      >
+        <div style={{ width: "52px", height: "52px", borderRadius: "50%", backgroundColor: props.alarm ? "rgba(255,255,255,0.2)" : props.color, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          {props.icon}
+        </div>
+        <div>
+          <div style={{ fontWeight: 800, fontSize: "1rem" }}>{props.title}</div>
+          <div style={{ fontSize: "0.8rem", marginTop: "2px", color: props.alarm ? "#FEE2E2" : "var(--text-secondary)" }}>{props.status}</div>
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 export default function Home() {
-  const { t } = useLanguage();
-  const profile = useSafetyProfile();
-  const firstName = (profile.nickname || profile.childName).trim().split(/\s+/)[0];
+  const now = useNow(10_000);
+  const alerts = useQuery(api.alerts.getAlerts);
+  const reminders = useQuery(api.reminders.getReminders, {});
+  const captures = useQuery(api.signCamera.recentCaptures);
+  const system = useQuery(api.health.getSystemStatus);
+
+  const activeCry = alerts?.find((a) => a.type === "cry_detection" && isActiveAlert(a, now));
+  const activeFall = alerts?.find((a) => a.type === "fall_detection" && isActiveAlert(a, now));
+  const lastCry = alerts?.find((a) => a.type === "cry_detection");
+  const lastFall = alerts?.find((a) => a.type === "fall_detection");
+
+  const nextReminder = reminders
+    ?.filter((r) => r.isActive && r.fireAt !== undefined && r.fireAt > now)
+    .sort((a, b) => (a.fireAt ?? 0) - (b.fireAt ?? 0))[0];
+  const lastReading = captures?.find((c) => !c.teachSignId && (c.status === "done" || c.status === "failed"));
+
+  const devices = system?.devices ?? [];
+  const speakerOn = devices.some((d) => d.source !== "camera-trigger" && !d.deviceId.endsWith("-cam") && now - d.lastSeen < ONLINE_MS);
+  const cameraOn = devices.some((d) => d.source === "camera-trigger" && now - d.lastSeen < ONLINE_MS);
+  const allOn = speakerOn && cameraOn;
 
   return (
-    <div style={{ position: "relative", minHeight: "100dvh", backgroundColor: "#FAFAFA", display: "flex", flexDirection: "column" }}>
+    <div style={{ position: "relative", minHeight: "100dvh", backgroundColor: "#FAFAFA" }}>
       <BrandWave />
-
-      <header style={{ position: "relative", zIndex: 1, padding: "130px 24px 16px" }}>
-        <Link href="/settings" aria-label="Settings" style={{ ...roundIconButton, position: "absolute", top: "20px", right: "20px", backgroundColor: "rgba(255,255,255,0.9)", border: "none" }}>
-          <Settings size={20} />
-        </Link>
+      <header style={{ position: "relative", zIndex: 1, padding: "120px 24px 16px" }}>
         <p style={{ margin: 0, fontWeight: 900, color: "#EF4444", fontSize: "1.1rem", letterSpacing: "0.5px" }}>Upsaathi</p>
-        <h1 style={{ margin: "5px 0 0", fontSize: "2.3rem", fontWeight: 800, lineHeight: 1.15, color: "#111" }}>
-          {t("home.greeting")}
-          {firstName ? <><br />{firstName}</> : "!"}
-        </h1>
+        <h1 style={{ margin: "4px 0 0", fontSize: "2rem", fontWeight: 800, lineHeight: 1.15, color: "#111" }}>Teddy companion</h1>
       </header>
 
-      <section style={{ position: "relative", zIndex: 1, padding: "0 24px 120px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-        <HubTile href="/teddy-qr" label={t("home.teddyQr")} color="#EF4444" icon={<QrCode size={24} />} />
-        <HubTile href="/speech-therapy" label={t("home.speechGame")} color="#FACC15" icon={<Gamepad2 size={24} />} />
-        <HubTile href="/journal" label={t("home.dailyJournal")} color="#8B5CF6" icon={<BookPlus size={24} />} />
-        <HubTile href="/reminders" label={t("home.reminders")} color="#10B981" icon={<Bell size={24} />} />
-        <div style={{ gridColumn: "1 / -1" }}>
-          <HubTile href="/additionals" label={t("home.additionals")} color="#6B7280" icon={<MoreHorizontal size={24} />} />
+      <section style={{ position: "relative", zIndex: 1, padding: "0 20px 120px", display: "flex", flexDirection: "column", gap: "12px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <FeatureCard
+            href="/cry-detection"
+            title="Cry detection"
+            color="#F97316"
+            icon={<Radio size={24} />}
+            alarm={Boolean(activeCry)}
+            status={activeCry ? "Crying now — tap to respond" : lastCry ? `Last: ${formatWhen(lastCry.timestamp, now)}` : "Listening"}
+          />
+          <FeatureCard
+            href="/fall-detection"
+            title="Fall detection"
+            color="#EF4444"
+            icon={<AlertTriangle size={24} />}
+            alarm={Boolean(activeFall)}
+            status={activeFall ? "Fall detected — tap to respond" : lastFall ? `Last: ${formatWhen(lastFall.timestamp, now)}` : "Watching"}
+          />
+          <FeatureCard
+            href="/reminders"
+            title="Reminders"
+            color="#10B981"
+            icon={<Bell size={24} />}
+            status={nextReminder ? `Next: ${nextReminder.title} at ${nextReminder.time}` : "None coming up"}
+          />
+          <FeatureCard
+            href="/teddy-sign"
+            title="Sign to speech"
+            color="#4F46E5"
+            icon={<Hand size={24} />}
+            status={lastReading?.sign ? `Last: “${lastReading.sign}”` : "Read a sign with the teddy camera"}
+          />
         </div>
+
+        <Link href="/devices" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", color: "inherit" }}>
+          <div style={{ width: "44px", height: "44px", borderRadius: "12px", backgroundColor: allOn ? colors.successSoft : colors.warningSoft, color: allOn ? colors.success : "#B45309", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            <Cpu size={22} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700 }}>Devices</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+              {system === undefined
+                ? "Checking…"
+                : `Speaker ${speakerOn ? "online" : "offline"} · Camera ${cameraOn ? "online" : "offline"}`}
+            </div>
+          </div>
+          <ChevronRight size={20} color={colors.muted} />
+        </Link>
       </section>
     </div>
   );

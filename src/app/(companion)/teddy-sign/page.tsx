@@ -43,8 +43,8 @@ export default function TeddySignPage() {
   return (
     <Screen>
       <PageHeader
-        title="Teddy Sign Reader"
-        backHref="/additionals"
+        title="Sign to speech"
+        backHref="/"
         right={
           <Link href="/teddy-sign/signs" style={buttonStyle("secondary", { small: true })}>
             <ListChecks size={16} /> Signs
