@@ -13,9 +13,6 @@ import { PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "
 // A device counts as online if it checked in this recently (speaker polls every ~10 s,
 // camera every ~1 s).
 const ONLINE_MS = 30_000;
-const SITE_URL =
-  process.env.NEXT_PUBLIC_CONVEX_SITE_URL ?? process.env.NEXT_PUBLIC_CONVEX_URL?.replace(".convex.cloud", ".convex.site");
-const TEST_PREFIX = "[STATUS TEST]"; // the backend hides alerts starting with this from the app
 
 type State = "ok" | "warn" | "fail" | "idle";
 const STATE_STYLE: Record<State, { dot: string; label: string; bg: string; fg: string }> = {
@@ -82,6 +79,7 @@ export default function DevicesPage() {
   const sendTestSound = useMutation(api.health.sendTestSound);
   const requestCapture = useMutation(api.signCamera.requestCapture);
   const checkSignService = useAction(api.signCamera.checkSignService);
+  const testSensorEndpoint = useAction(api.health.testSensorEndpoint);
 
   // ── speaker test
   const [speech, setSpeech] = useState("Hello! This is the Upsaathi teddy speaker test.");
@@ -149,23 +147,11 @@ export default function DevicesPage() {
 
   const runSensorTest = async (kind: "cry" | "fall") => {
     setBusy(kind);
-    const started = performance.now();
     try {
-      if (!SITE_URL) throw new Error("App is missing NEXT_PUBLIC_CONVEX_URL");
-      const res = await fetch(`${SITE_URL}/api/${kind}-detected`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: `${TEST_PREFIX} Devices page ${kind} test`, confidence: 0.99 }),
-      });
-      const ms = Math.round(performance.now() - started);
-      setSensorResult((r) => ({
-        ...r,
-        [kind]: res.ok
-          ? { ok: true, text: `✓ The ${kind} alert endpoint accepted a test alert (${ms} ms). It's hidden from the app.` }
-          : { ok: false, text: `Endpoint answered HTTP ${res.status}` },
-      }));
+      const r = await testSensorEndpoint({ kind });
+      setSensorResult((prev) => ({ ...prev, [kind]: { ok: r.ok, text: r.ok ? `✓ ${r.detail}` : r.detail } }));
     } catch (e) {
-      setSensorResult((r) => ({ ...r, [kind]: { ok: false, text: `Could not reach the endpoint: ${errorText(e)}` } }));
+      setSensorResult((prev) => ({ ...prev, [kind]: { ok: false, text: errorText(e) } }));
     } finally {
       setBusy(null);
     }
