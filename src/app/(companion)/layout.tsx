@@ -16,7 +16,6 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Upsaathi",
   description: "Teddy companion: cry and fall alerts, reminders and sign to speech.",
-  manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -31,6 +30,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        {/* use-credentials: on Vercel's protected previews the manifest request must carry the login cookie */}
+        <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
+      </head>
       <body className={inter.className}>
         <ConvexClientProvider>
           <div className="app-container">

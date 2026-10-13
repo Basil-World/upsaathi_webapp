@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
-import { AlertTriangle, Bell, ChevronRight, Cpu, Hand, Radio } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, ChevronRight, Cpu, Gamepad2, Hand, Radio } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { formatWhen, isActiveAlert, useNow } from "@/utils/alertDisplay";
 import { BrandWave, cardStyle, colors } from "@/components/ui";
@@ -41,6 +41,28 @@ function FeatureCard(props: {
         </div>
       </div>
     </Link>
+  );
+}
+
+function ComingSoonCard({ title, text, icon }: { title: string; text: string; icon: React.ReactNode }) {
+  return (
+    <div
+      aria-disabled="true"
+      style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "10px", backgroundColor: "#F8FAFC", border: `1px dashed ${colors.border}`, boxShadow: "none", color: colors.muted }}
+    >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ width: "40px", height: "40px", borderRadius: "50%", backgroundColor: "#E2E8F0", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          {icon}
+        </div>
+        <span style={{ fontSize: "0.65rem", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", backgroundColor: colors.primarySoft, color: colors.primary }}>
+          SOON
+        </span>
+      </div>
+      <div>
+        <div style={{ fontWeight: 700, color: "var(--text-main)", opacity: 0.7 }}>{title}</div>
+        <div style={{ fontSize: "0.75rem", marginTop: "2px" }}>{text}</div>
+      </div>
+    </div>
   );
 }
 
@@ -122,6 +144,14 @@ export default function Home() {
           </div>
           <ChevronRight size={20} color={colors.muted} />
         </Link>
+
+        <h2 style={{ margin: "12px 0 0", fontSize: "0.85rem", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+          Coming soon
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <ComingSoonCard title="Speech game" text="Fun word practice with the teddy" icon={<Gamepad2 size={22} />} />
+          <ComingSoonCard title="Daily journal" text="Routines and daily notes" icon={<BookOpen size={22} />} />
+        </div>
       </section>
     </div>
   );
