@@ -1,8 +1,10 @@
 {
+  "id": "/",
   "name": "Upsaathi",
   "short_name": "Upsaathi",
   "description": "Teddy companion: cry and fall alerts, reminders and sign to speech.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",
   "theme_color": "#06A23B",
