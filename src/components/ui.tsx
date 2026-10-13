@@ -129,14 +129,14 @@ export function EmptyState({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The red/yellow/blue brand wave shown at the top of the hub pages. */
+/** The green/blue/navy brand wave (logo colours) shown at the top of the hub pages. */
 export function BrandWave() {
   return (
     <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "130px", overflow: "hidden", zIndex: 0 }} aria-hidden>
       <svg viewBox="0 0 400 100" preserveAspectRatio="none" style={{ width: "100%", height: "100%" }}>
-        <path d="M0,0 L400,0 L400,100 C300,100 200,30 0,70 Z" fill="#FACC15" opacity="0.9" />
-        <path d="M0,0 L400,0 L400,65 C250,100 150,20 0,50 Z" fill="#EF4444" opacity="0.95" />
-        <path d="M250,0 L400,0 L400,40 C350,60 300,30 250,0 Z" fill="#3B82F6" />
+        <path d="M0,0 L400,0 L400,100 C300,100 200,30 0,70 Z" fill="#0299E3" opacity="0.9" />
+        <path d="M0,0 L400,0 L400,65 C250,100 150,20 0,50 Z" fill="#06A23B" opacity="0.95" />
+        <path d="M250,0 L400,0 L400,40 C350,60 300,30 250,0 Z" fill="#213592" />
       </svg>
     </div>
   );

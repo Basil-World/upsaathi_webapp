@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useQuery } from "convex/react";
 import { AlertTriangle, Bell, BookOpen, ChevronRight, Cpu, Gamepad2, Hand, Radio } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
@@ -92,7 +93,10 @@ export default function Home() {
     <div style={{ position: "relative", minHeight: "100dvh", backgroundColor: "#FAFAFA" }}>
       <BrandWave />
       <header style={{ position: "relative", zIndex: 1, padding: "120px 24px 16px" }}>
-        <p style={{ margin: 0, fontWeight: 900, color: "#EF4444", fontSize: "1.1rem", letterSpacing: "0.5px" }}>Upsaathi</p>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <Image src="/logo.png" alt="" width={32} height={32} />
+          <p style={{ margin: 0, fontWeight: 900, color: "#213592", fontSize: "1.1rem", letterSpacing: "0.5px" }}>Upsaathi</p>
+        </div>
         <h1 style={{ margin: "4px 0 0", fontSize: "2rem", fontWeight: 800, lineHeight: 1.15, color: "#111" }}>Teddy companion</h1>
       </header>
 
