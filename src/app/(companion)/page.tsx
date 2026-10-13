@@ -2,8 +2,9 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useQuery } from "convex/react";
-import { AlertTriangle, Bell, ChevronRight, Cpu, Hand, Radio } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, ChevronRight, Cpu, Gamepad2, Hand, Radio } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { formatWhen, isActiveAlert, useNow } from "@/utils/alertDisplay";
 import { BrandWave, cardStyle, colors } from "@/components/ui";
@@ -44,6 +45,28 @@ function FeatureCard(props: {
   );
 }
 
+function ComingSoonCard({ title, text, icon }: { title: string; text: string; icon: React.ReactNode }) {
+  return (
+    <div
+      aria-disabled="true"
+      style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "10px", backgroundColor: "#F8FAFC", border: `1px dashed ${colors.border}`, boxShadow: "none", color: colors.muted }}
+    >
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ width: "40px", height: "40px", borderRadius: "50%", backgroundColor: "#E2E8F0", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          {icon}
+        </div>
+        <span style={{ fontSize: "0.65rem", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", backgroundColor: colors.primarySoft, color: colors.primary }}>
+          SOON
+        </span>
+      </div>
+      <div>
+        <div style={{ fontWeight: 700, color: "var(--text-main)", opacity: 0.7 }}>{title}</div>
+        <div style={{ fontSize: "0.75rem", marginTop: "2px" }}>{text}</div>
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   const now = useNow(10_000);
   const alerts = useQuery(api.alerts.getAlerts);
@@ -70,7 +93,10 @@ export default function Home() {
     <div style={{ position: "relative", minHeight: "100dvh", backgroundColor: "#FAFAFA" }}>
       <BrandWave />
       <header style={{ position: "relative", zIndex: 1, padding: "120px 24px 16px" }}>
-        <p style={{ margin: 0, fontWeight: 900, color: "#EF4444", fontSize: "1.1rem", letterSpacing: "0.5px" }}>Upsaathi</p>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <Image src="/logo.png" alt="" width={32} height={32} />
+          <p style={{ margin: 0, fontWeight: 900, color: "#213592", fontSize: "1.1rem", letterSpacing: "0.5px" }}>Upsaathi</p>
+        </div>
         <h1 style={{ margin: "4px 0 0", fontSize: "2rem", fontWeight: 800, lineHeight: 1.15, color: "#111" }}>Teddy companion</h1>
       </header>
 
@@ -122,6 +148,14 @@ export default function Home() {
           </div>
           <ChevronRight size={20} color={colors.muted} />
         </Link>
+
+        <h2 style={{ margin: "12px 0 0", fontSize: "0.85rem", fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+          Coming soon
+        </h2>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+          <ComingSoonCard title="Speech game" text="Fun word practice with the teddy" icon={<Gamepad2 size={22} />} />
+          <ComingSoonCard title="Daily journal" text="Routines and daily notes" icon={<BookOpen size={22} />} />
+        </div>
       </section>
     </div>
   );

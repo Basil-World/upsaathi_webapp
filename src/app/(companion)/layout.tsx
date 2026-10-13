@@ -3,11 +3,12 @@ import { Inter } from "next/font/google";
 import "../globals.css";
 import Navigation from "@/components/Navigation";
 import ConvexClientProvider from "@/components/ConvexClientProvider";
+import SplashScreen from "@/components/SplashScreen";
 
 const inter = Inter({ subsets: ["latin"] });
 
 export const viewport: Viewport = {
-  themeColor: "#4F46E5",
+  themeColor: "#06A23B",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -16,7 +17,10 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Upsaathi",
   description: "Teddy companion: cry and fall alerts, reminders and sign to speech.",
-  manifest: "/manifest.json",
+  icons: {
+    icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/icon-192.png", type: "image/png", sizes: "192x192" }],
+    apple: "/apple-touch-icon.png",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -31,8 +35,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        {/* use-credentials: on Vercel's protected previews the manifest request must carry the login cookie */}
+        <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
+      </head>
       <body className={inter.className}>
         <ConvexClientProvider>
+          <SplashScreen />
           <div className="app-container">
             <main className="main-content">{children}</main>
             <Navigation />
