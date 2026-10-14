@@ -4,6 +4,7 @@ import "../globals.css";
 import Navigation from "@/components/Navigation";
 import ConvexClientProvider from "@/components/ConvexClientProvider";
 import SplashScreen from "@/components/SplashScreen";
+import SignPhoneWorker from "@/components/SignPhoneWorker";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -42,6 +43,7 @@ export default function RootLayout({
       <body className={inter.className}>
         <ConvexClientProvider>
           <SplashScreen />
+          <SignPhoneWorker />
           <div className="app-container">
             <main className="main-content">{children}</main>
             <Navigation />

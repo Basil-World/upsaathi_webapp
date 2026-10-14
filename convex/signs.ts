@@ -1,5 +1,5 @@
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { STARTER_ASPECT, STARTER_SIGNS } from "./signTemplates";
@@ -185,29 +185,36 @@ export const importStarterSigns = mutation({
 
 // ─── recognition ─────────────────────────────────────────────────────────────
 
-// The sign set sent to the service: signs with at least one example.
+export type SignSet = {
+  name: string;
+  speak: string;
+  samples: { landmarks: { x: number; y: number }[]; aspect: number }[];
+}[];
+
+// The sign set used for recognition: signs with at least one example.
+export async function loadSignSet(ctx: QueryCtx): Promise<SignSet> {
+  const signs = await ctx.db.query("sign_classes").take(MAX_SIGNS);
+  const out: SignSet = [];
+  for (const sign of signs) {
+    if (sign.sampleCount === 0) continue;
+    const samples = await ctx.db
+      .query("sign_samples")
+      .withIndex("by_signId", (q) => q.eq("signId", sign._id))
+      .order("desc")
+      .take(SAMPLES_SENT_PER_SIGN);
+    if (samples.length === 0) continue;
+    out.push({
+      name: sign.name,
+      speak: sign.speak,
+      samples: samples.map((s) => ({ landmarks: s.landmarks, aspect: s.aspect })),
+    });
+  }
+  return out;
+}
+
 export const getSignSet = internalQuery({
   args: {},
-  handler: async (ctx) => {
-    const signs = await ctx.db.query("sign_classes").take(MAX_SIGNS);
-    const out: { name: string; speak: string; samples: { landmarks: { x: number; y: number }[]; aspect: number }[] }[] =
-      [];
-    for (const sign of signs) {
-      if (sign.sampleCount === 0) continue;
-      const samples = await ctx.db
-        .query("sign_samples")
-        .withIndex("by_signId", (q) => q.eq("signId", sign._id))
-        .order("desc")
-        .take(SAMPLES_SENT_PER_SIGN);
-      if (samples.length === 0) continue;
-      out.push({
-        name: sign.name,
-        speak: sign.speak,
-        samples: samples.map((s) => ({ landmarks: s.landmarks, aspect: s.aspect })),
-      });
-    }
-    return out;
-  },
+  handler: async (ctx) => loadSignSet(ctx),
 });
 
 export const saveTaughtSamples = internalMutation({

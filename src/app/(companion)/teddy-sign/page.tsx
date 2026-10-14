@@ -81,7 +81,7 @@ export default function TeddySignPage() {
             <div style={{ display: "flex", alignItems: "center", gap: "12px", color: "var(--text-main)" }}>
               <Loader2 size={22} style={{ animation: "spin 1s linear infinite" }} />
               <div>
-                <div style={{ fontWeight: 600 }}>{STEPS[latest.status]}</div>
+                <div style={{ fontWeight: 600 }}>{latest.status === "recognizing" && latest.phoneClaimedAt !== undefined && latest.phoneError === undefined ? "Reading the sign on this phone…" : STEPS[latest.status]}</div>
                 <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
                   {latest.frames.length}/{latest.requestedFrames} photos · {Math.round((now - latest.createdAt) / 1000)}s
                 </div>

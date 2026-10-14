@@ -97,6 +97,12 @@ export default defineSchema({
     spoken: v.optional(v.string()), // what the teddy was asked to say
     teachSignId: v.optional(v.id("sign_classes")), // set: these photos teach this sign instead
     taughtSamples: v.optional(v.number()),
+    // Phone-first recognition: a phone with the app open claims the photos, finds the
+    // hand points with MediaPipe and sends them back; otherwise the Python service reads them.
+    phoneClaimedAt: v.optional(v.number()),
+    phoneClaimedBy: v.optional(v.string()), // random id of the phone's browser tab
+    phoneError: v.optional(v.string()), // why the phone gave up (the service then takes over)
+    engine: v.optional(v.string()), // 'phone' or 'service': what read the photos
   })
     .index("by_createdAt", ["createdAt"])
     .index("by_deviceId_and_createdAt", ["deviceId", "createdAt"]),

@@ -6,6 +6,8 @@ import { api, internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
+import { readFileSync } from "node:fs";
+import { NOT_RECOGNISED_SPEECH } from "./signCamera";
 
 // Replace the MQTT trigger (Node action) with a stub that just records the call.
 const triggers: { captureId: string; count: number; intervalMs: number }[] = [];
@@ -203,7 +205,7 @@ describe("Read sign: app -> camera -> sign service -> speaker", () => {
     await settle(t);
     const [c] = await t.query(api.signCamera.recentCaptures, {});
     expect(c.status).toBe("failed");
-    expect(c.error).toMatch(/SIGN_SERVICE_URL/);
+    expect(c.error).toContain("Keep the Upsaathi app open");
   });
 
   test("a second Read sign while one is running reuses it", async () => {
@@ -294,5 +296,120 @@ describe("Custom signs", () => {
     await expect(
       t.mutation(api.signs.addPhoneSamples, { signId: s, samples: [{ landmarks: HAND.slice(0, 5), aspect: 1 }] }),
     ).rejects.toThrow(/No examples stored/);
+  });
+});
+
+// ─── phone-first recognition ─────────────────────────────────────────────────
+
+describe("phone reads the photos, Python service is the fallback", () => {
+  const fixture = JSON.parse(readFileSync("services/sign-recognizer/tests/esp32cam_victory_landmarks.json", "utf8")) as {
+    aspect: number;
+    frames: Record<string, { x: number; y: number }[]>;
+  };
+  const victory = Object.values(fixture.frames).map((landmarks) => ({ landmarks, aspect: fixture.aspect }));
+
+  // 3 photos in, capture waiting for a reading
+  async function readyToRead(t: ReturnType<typeof convexTest>, args: { teachSignId?: Id<"sign_classes"> } = {}) {
+    const id = await t.mutation(api.signCamera.requestCapture, { frames: 3, ...args });
+    for (let i = 1; i <= 3; i++) {
+      await upload(t, { "x-sequence-id": id, "x-frame-index": String(i), "x-frame-count": "3" });
+    }
+    expect((await capture(t, id)).status).toBe("recognizing");
+    return id;
+  }
+
+  test("a phone with the app open claims, reads and the teddy speaks (service not called)", async () => {
+    const t = convexTest(schema, modules);
+    const id = await readyToRead(t);
+    expect(await t.query(api.signCamera.pendingForPhone, {})).toEqual({ captureId: id });
+
+    const job = await t.mutation(api.signCamera.claimReading, { captureId: id, clientId: "phone-1" });
+    expect(job?.urls).toHaveLength(3);
+    expect(await t.query(api.signCamera.pendingForPhone, {})).toBeNull();
+    expect(await t.mutation(api.signCamera.claimReading, { captureId: id, clientId: "phone-2" })).toBeNull();
+
+    expect(await t.mutation(api.signCamera.submitReading, { captureId: id, clientId: "phone-1", photos: victory })).toBe(true);
+    const done = await capture(t, id);
+    expect(done).toMatchObject({ status: "done", sign: "victory", engine: "phone", votes: 3 });
+    const speech = await t.query(api.health.getCommand, { id: done.speechCommandId! });
+    expect(speech?.payload).toBe("victory");
+
+    await settle(t); // the delayed fallback finds nothing to do
+    expect(serviceCalls).toHaveLength(0);
+  });
+
+  test("only the claiming phone can submit", async () => {
+    const t = convexTest(schema, modules);
+    const id = await readyToRead(t);
+    await t.mutation(api.signCamera.claimReading, { captureId: id, clientId: "phone-1" });
+    expect(await t.mutation(api.signCamera.submitReading, { captureId: id, clientId: "other", photos: victory })).toBe(false);
+    expect((await capture(t, id)).status).toBe("recognizing");
+  });
+
+  test("photos with no hand are spoken as not recognised", async () => {
+    const t = convexTest(schema, modules);
+    const id = await readyToRead(t);
+    await t.mutation(api.signCamera.claimReading, { captureId: id, clientId: "p" });
+    await t.mutation(api.signCamera.submitReading, { captureId: id, clientId: "p", photos: [{ aspect: 1.33 }, { aspect: 1.33 }, { aspect: 1.33 }] });
+    const done = await capture(t, id);
+    expect(done).toMatchObject({ status: "done", engine: "phone", reason: "no hand found in any photo", spoken: NOT_RECOGNISED_SPEECH });
+    expect(done.sign).toBeUndefined();
+  });
+
+  test("custom signs taught by the user are matched on the phone path", async () => {
+    const t = convexTest(schema, modules);
+    const signId = await t.mutation(api.signs.createSign, { name: "Water", speak: "I want water" });
+    await t.mutation(api.signs.addPhoneSamples, { signId, samples: victory });
+    const id = await readyToRead(t);
+    await t.mutation(api.signCamera.claimReading, { captureId: id, clientId: "p" });
+    await t.mutation(api.signCamera.submitReading, { captureId: id, clientId: "p", photos: victory });
+    const done = await capture(t, id);
+    expect(done).toMatchObject({ sign: "Water", spoken: "I want water", engine: "phone" });
+  });
+
+  test("teaching through the phone path stores the examples", async () => {
+    const t = convexTest(schema, modules);
+    const signId = await t.mutation(api.signs.createSign, { name: "Water", speak: "water" });
+    const id = await readyToRead(t, { teachSignId: signId });
+    await t.mutation(api.signCamera.claimReading, { captureId: id, clientId: "p" });
+    await t.mutation(api.signCamera.submitReading, { captureId: id, clientId: "p", photos: [...victory, { aspect: 1.33 }] });
+    expect(await capture(t, id)).toMatchObject({ status: "done", engine: "phone", taughtSamples: 3, framesWithHand: 3 });
+  });
+
+  test("no phone claims it: the Python service reads it after the claim window", async () => {
+    const t = convexTest(schema, modules);
+    const id = await readyToRead(t);
+    await settle(t);
+    expect(await capture(t, id)).toMatchObject({ status: "done", sign: "Hello", engine: "service" });
+    expect(serviceCalls).toHaveLength(1);
+  });
+
+  test("a phone that claims but never answers: the service takes over after the work window", async () => {
+    const t = convexTest(schema, modules);
+    const id = await readyToRead(t);
+    await t.mutation(api.signCamera.claimReading, { captureId: id, clientId: "gone" });
+    await settle(t);
+    expect(await capture(t, id)).toMatchObject({ status: "done", engine: "service" });
+    expect(serviceCalls).toHaveLength(1);
+  });
+
+  test("a phone that can't read the photos hands over straight away and the job isn't re-offered", async () => {
+    const t = convexTest(schema, modules);
+    const id = await readyToRead(t);
+    await t.mutation(api.signCamera.claimReading, { captureId: id, clientId: "p" });
+    await t.mutation(api.signCamera.failReading, { captureId: id, clientId: "p", error: "MediaPipe did not load" });
+    expect(await t.query(api.signCamera.pendingForPhone, {})).toBeNull();
+    await settle(t);
+    expect(await capture(t, id)).toMatchObject({ status: "done", engine: "service", phoneError: "MediaPipe did not load" });
+  });
+
+  test("no phone and no service configured: fails with a clear message", async () => {
+    delete process.env.SIGN_SERVICE_URL;
+    const t = convexTest(schema, modules);
+    const id = await readyToRead(t);
+    await settle(t);
+    const c = await capture(t, id);
+    expect(c.status).toBe("failed");
+    expect(c.error).toContain("Keep the Upsaathi app open");
   });
 });
