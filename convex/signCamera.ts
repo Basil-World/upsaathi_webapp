@@ -1,17 +1,24 @@
 import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { queueSpeech } from "./speaker";
-import { storeSamples } from "./signs";
+import { loadSignSet, storeSamples } from "./signs";
+import { SignClassifier, type SignExample } from "./signClassifier";
+import { STARTER_ASPECT, STARTER_SIGNS } from "./signTemplates";
 
 // Sign reading with the teddy's ESP32-CAM:
 //
 //   app "Read sign" -> requestCapture -> the camera picks the trigger up by polling
 //     GET /api/camera-trigger (claimTrigger), and/or via MQTT (signCameraNode.publishTrigger, best effort)
 //   ESP32-CAM takes N photos -> POST /api/camera-snapshot (one JPEG each) -> addFrame
-//   all photos in (or timeout) -> recognize -> Python sign service (SIGN_SERVICE_URL),
-//     with the custom sign set from signs.ts
+//   all photos in (or timeout) -> recognition, phone first:
+//     a phone with the app open claims the photos (claimReading), finds the hand points
+//     with MediaPipe and sends them back (submitReading); Convex matches them against
+//     the sign set from signs.ts (signClassifier.ts). If no phone claims within
+//     PHONE_CLAIM_MS, or the phone doesn't finish, `recognize` falls back to the
+//     Python sign service (SIGN_SERVICE_URL) with the same sign set.
 //   sign recognised -> queueSpeech -> the teddy's speaker says the sign's text
 //
 // Teaching (requestCapture with teachSignId): the photos' hand points are stored as
@@ -36,6 +43,12 @@ const PER_PHOTO_UPLOAD_MS = 4_000;
 const STRAGGLER_GRACE_MS = 8_000;
 // If the camera sends nothing at all after a trigger, give up after this long
 const NO_PHOTOS_TIMEOUT_MS = 30_000;
+// Photos are in: how long a phone has to claim them before the Python service is used
+export const PHONE_CLAIM_MS = 10_000;
+// A phone that claimed the photos has this long to send the hand points back
+export const PHONE_WORK_MS = 30_000;
+const NO_ENGINE_ERROR =
+  "Keep the Upsaathi app open on a phone to read signs (or set up the sign service)";
 
 // Below this the teddy says it couldn't read the sign instead of guessing
 export const MIN_SPEAK_CONFIDENCE = 0.15;
@@ -263,7 +276,7 @@ export const addFrame = internalMutation({
     });
 
     if (complete) {
-      await ctx.scheduler.runAfter(0, internal.signCamera.recognize, { captureId: capture._id });
+      await ctx.scheduler.runAfter(PHONE_CLAIM_MS, internal.signCamera.recognize, { captureId: capture._id });
     } else if (capture.firstFrameAt === undefined) {
       // First photo: don't wait forever for the rest
       const remaining = requestedFrames - frames.length;
@@ -295,7 +308,7 @@ export const finalize = internalMutation({
       return;
     }
     await ctx.db.patch(capture._id, { status: "recognizing" });
-    await ctx.scheduler.runAfter(0, internal.signCamera.recognize, { captureId: capture._id });
+    await ctx.scheduler.runAfter(PHONE_CLAIM_MS, internal.signCamera.recognize, { captureId: capture._id });
   },
 });
 
@@ -308,7 +321,11 @@ export const getForRecognition = internalQuery({
     if (!capture || capture.status !== "recognizing") return null;
     const frames = [...capture.frames].sort((a, b) => a.index - b.index);
     const urls = await Promise.all(frames.map((f) => ctx.storage.getUrl(f.storageId)));
-    return { urls: urls.filter((u): u is string => u !== null), teachSignId: capture.teachSignId ?? null };
+    return {
+      urls: urls.filter((u): u is string => u !== null),
+      teachSignId: capture.teachSignId ?? null,
+      phoneClaimedAt: capture.phoneClaimedAt ?? null,
+    };
   },
 });
 
@@ -343,21 +360,26 @@ async function callService(path: string, body: unknown): Promise<Record<string, 
   return (await res.json()) as Record<string, unknown>;
 }
 
-type SignSet = { name: string; speak: string; samples: { landmarks: { x: number; y: number }[]; aspect: number }[] }[];
-
 export const recognize = internalAction({
   args: { captureId: v.id("sign_captures") },
   handler: async (ctx, args): Promise<null> => {
-    const job: { urls: string[]; teachSignId: Id<"sign_classes"> | null } | null = await ctx.runQuery(
-      internal.signCamera.getForRecognition,
-      args,
-    );
-    if (!job) return null;
+    const job: { urls: string[]; teachSignId: Id<"sign_classes"> | null; phoneClaimedAt: number | null } | null =
+      await ctx.runQuery(internal.signCamera.getForRecognition, args);
+    if (!job) return null; // a phone already read it
+    if (job.phoneClaimedAt !== null) {
+      // A phone is working on it: give it until PHONE_WORK_MS, then take over
+      const wait = job.phoneClaimedAt + PHONE_WORK_MS - Date.now();
+      if (wait > 0) {
+        await ctx.scheduler.runAfter(wait + 500, internal.signCamera.recognize, args);
+        return null;
+      }
+    }
     const fail = async (error: string): Promise<null> => {
       await ctx.runMutation(internal.signCamera.saveResult, { ...args, error });
       return null;
     };
     if (job.urls.length === 0) return await fail("No photos could be read");
+    if (!process.env.SIGN_SERVICE_URL || !process.env.SIGN_SERVICE_TOKEN) return await fail(NO_ENGINE_ERROR);
     const frames = job.urls.map((u: string) => ({ url: u }));
 
     try {
@@ -380,7 +402,7 @@ export const recognize = internalAction({
         return null;
       }
 
-      const signs: SignSet = await ctx.runQuery(internal.signs.getSignSet, {});
+      const signs = await ctx.runQuery(internal.signs.getSignSet, {});
       // No signs taught yet -> the service falls back to its bundled starter signs
       const body = await callService("/recognize", signs.length ? { frames, signs } : { frames });
       const str = (x: unknown) => (typeof x === "string" && x ? x : undefined);
@@ -410,6 +432,30 @@ export const recognize = internalAction({
   },
 });
 
+type Sample = { landmarks: { x: number; y: number }[]; aspect: number };
+
+async function applyTaught(ctx: MutationCtx, capture: Doc<"sign_captures">, signId: Id<"sign_classes">, samples: Sample[], engine: string) {
+  const finishedAt = Date.now();
+  if (!(await ctx.db.get(signId))) {
+    await ctx.db.patch(capture._id, { status: "failed", error: "The sign was deleted", finishedAt });
+    return;
+  }
+  const stored = await storeSamples(ctx, signId, samples, "teddy", capture._id);
+  await ctx.db.patch(capture._id, {
+    status: "done",
+    finishedAt,
+    engine,
+    taughtSamples: stored,
+    framesWithHand: samples.length,
+    reason:
+      samples.length === 0
+        ? "no hand found in any photo"
+        : stored === 0
+          ? "this sign already has the maximum number of examples"
+          : undefined,
+  });
+}
+
 export const saveTaught = internalMutation({
   args: {
     captureId: v.id("sign_captures"),
@@ -420,26 +466,41 @@ export const saveTaught = internalMutation({
   handler: async (ctx, args) => {
     const capture = await ctx.db.get(args.captureId);
     if (!capture || capture.status !== "recognizing") return;
-    const finishedAt = Date.now();
-    if (!(await ctx.db.get(args.signId))) {
-      await ctx.db.patch(capture._id, { status: "failed", error: "The sign was deleted", finishedAt });
-      return;
-    }
-    const stored = await storeSamples(ctx, args.signId, args.samples, "teddy", capture._id);
-    await ctx.db.patch(capture._id, {
-      status: "done",
-      finishedAt,
-      taughtSamples: stored,
-      framesWithHand: args.samples.length,
-      reason:
-        args.samples.length === 0
-          ? "no hand found in any photo"
-          : stored === 0
-            ? "this sign already has the maximum number of examples"
-            : undefined,
-    });
+    await applyTaught(ctx, capture, args.signId, args.samples, "service");
   },
 });
+
+type ReadingResult = {
+  sign?: string;
+  mlName?: string;
+  speak?: string;
+  confidence: number;
+  votes: number;
+  framesWithHand: number;
+  reason?: string;
+  perFrame: { handFound: boolean; sign?: string; confidence: number }[];
+};
+
+async function finishResult(ctx: MutationCtx, capture: Doc<"sign_captures">, input: ReadingResult, engine: string) {
+  const finishedAt = Date.now();
+  const { speak, ...result } = input;
+  // Sign -> text -> speech: the teddy says the sign's text, or that it couldn't read it
+  const confident = result.sign !== undefined && result.confidence >= MIN_SPEAK_CONFIDENCE;
+  if (result.sign && !confident) {
+    result.reason = `not sure it was "${result.sign}" (${Math.round(result.confidence * 100)}%)`;
+  }
+  const spoken = confident ? (speak ?? result.sign!) : NOT_RECOGNISED_SPEECH;
+  const speechCommandId = await queueSpeech(ctx, { text: spoken });
+  await ctx.db.patch(capture._id, {
+    ...result,
+    sign: confident ? result.sign : undefined,
+    status: "done",
+    finishedAt,
+    engine,
+    speechCommandId,
+    spoken,
+  });
+}
 
 export const saveResult = internalMutation({
   args: {
@@ -450,26 +511,107 @@ export const saveResult = internalMutation({
   handler: async (ctx, args) => {
     const capture = await ctx.db.get(args.captureId);
     if (!capture || capture.status !== "recognizing") return;
-    const finishedAt = Date.now();
     if (args.error || !args.result) {
-      await ctx.db.patch(capture._id, { status: "failed", error: args.error ?? "No result", finishedAt });
+      await ctx.db.patch(capture._id, { status: "failed", error: args.error ?? "No result", finishedAt: Date.now() });
       return;
     }
-    const { speak, ...result } = args.result;
-    // Sign -> text -> speech: the teddy says the sign's text, or that it couldn't read it
-    const confident = result.sign !== undefined && result.confidence >= MIN_SPEAK_CONFIDENCE;
-    if (result.sign && !confident) {
-      result.reason = `not sure it was "${result.sign}" (${Math.round(result.confidence * 100)}%)`;
+    await finishResult(ctx, capture, args.result, "service");
+  },
+});
+
+// ─── phone-side recognition ──────────────────────────────────────────────────
+// The app (src/components/SignPhoneWorker.tsx) watches pendingForPhone; the first
+// phone to claimReading downloads the photos, runs MediaPipe, and calls submitReading.
+
+export const pendingForPhone = query({
+  args: {},
+  handler: async (ctx) => {
+    const recent = await ctx.db.query("sign_captures").withIndex("by_createdAt").order("desc").take(3);
+    const now = Date.now();
+    const job = recent.find(
+      (c) => c.status === "recognizing" && c.phoneClaimedAt === undefined && c.phoneError === undefined && now - (c.firstFrameAt ?? c.createdAt) < 5 * 60_000,
+    );
+    return job ? { captureId: job._id } : null;
+  },
+});
+
+export const claimReading = mutation({
+  args: { captureId: v.id("sign_captures"), clientId: v.string() },
+  handler: async (ctx, args) => {
+    const capture = await ctx.db.get(args.captureId);
+    if (!capture || capture.status !== "recognizing" || capture.phoneClaimedAt !== undefined || capture.phoneError !== undefined) return null;
+    await ctx.db.patch(capture._id, { phoneClaimedAt: Date.now(), phoneClaimedBy: args.clientId });
+    const frames = [...capture.frames].sort((a, b) => a.index - b.index);
+    const urls = await Promise.all(frames.map((f) => ctx.storage.getUrl(f.storageId)));
+    return { urls: urls.filter((u): u is string => u !== null), teaching: capture.teachSignId !== undefined };
+  },
+});
+
+const photoInput = v.object({
+  landmarks: v.optional(v.array(v.object({ x: v.number(), y: v.number() }))), // none: no hand in this photo
+  aspect: v.number(), // photo width / height
+});
+
+const validPhoto = (p: { landmarks?: { x: number; y: number }[]; aspect: number }): p is Sample =>
+  p.landmarks?.length === 21 && p.aspect >= 0.2 && p.aspect <= 5;
+
+const STARTER_EXAMPLES: SignExample[] = STARTER_SIGNS.flatMap((s) =>
+  s.examples.map((ex) => ({
+    name: s.name,
+    speak: s.name,
+    aspect: STARTER_ASPECT,
+    landmarks: ex.map(([x, y]) => ({ x, y })),
+  })),
+);
+
+export const submitReading = mutation({
+  args: { captureId: v.id("sign_captures"), clientId: v.string(), photos: v.array(photoInput) },
+  handler: async (ctx, args) => {
+    const capture = await ctx.db.get(args.captureId);
+    if (!capture || capture.status !== "recognizing" || capture.phoneClaimedBy !== args.clientId) return false;
+    const photos = args.photos.slice(0, MAX_FRAMES);
+
+    if (capture.teachSignId) {
+      await applyTaught(ctx, capture, capture.teachSignId, photos.filter(validPhoto), "phone");
+      return true;
     }
-    const spoken = confident ? (speak ?? result.sign!) : NOT_RECOGNISED_SPEECH;
-    const speechCommandId = await queueSpeech(ctx, { text: spoken });
-    await ctx.db.patch(capture._id, {
-      ...result,
-      sign: confident ? result.sign : undefined,
-      status: "done",
-      finishedAt,
-      speechCommandId,
-      spoken,
-    });
+
+    const set = await loadSignSet(ctx);
+    // No signs taught yet -> the 16 starter signs, like the service does
+    const examples: SignExample[] = set.length
+      ? set.flatMap((s) => s.samples.map((x) => ({ name: s.name, speak: s.speak, landmarks: x.landmarks, aspect: x.aspect })))
+      : STARTER_EXAMPLES;
+    const classifier = new SignClassifier(examples);
+    const frames = photos.map((p) =>
+      validPhoto(p) ? classifier.classify(p.landmarks, p.aspect) : { handFound: false, confidence: 0 },
+    );
+    const r = classifier.vote(frames);
+    await finishResult(
+      ctx,
+      capture,
+      {
+        sign: r.sign,
+        speak: r.speak,
+        confidence: r.confidence,
+        votes: r.votes,
+        framesWithHand: r.framesWithHand,
+        reason: r.reason,
+        perFrame: r.perFrame.map((f) => ({ handFound: f.handFound, sign: f.sign, confidence: f.confidence })),
+      },
+      "phone",
+    );
+    return true;
+  },
+});
+
+// The phone couldn't read the photos (MediaPipe didn't load, photos unreachable):
+// hand over to the Python service straight away.
+export const failReading = mutation({
+  args: { captureId: v.id("sign_captures"), clientId: v.string(), error: v.string() },
+  handler: async (ctx, args) => {
+    const capture = await ctx.db.get(args.captureId);
+    if (!capture || capture.status !== "recognizing" || capture.phoneClaimedBy !== args.clientId) return;
+    await ctx.db.patch(capture._id, { phoneClaimedAt: undefined, phoneError: args.error.slice(0, 300) });
+    await ctx.scheduler.runAfter(0, internal.signCamera.recognize, { captureId: capture._id });
   },
 });
