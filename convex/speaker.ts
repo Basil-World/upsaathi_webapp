@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { upsertHeartbeat } from "./heartbeats";
+import { maximizeLoudness } from "./audio";
 
 // Speaker pipeline (no broker — the teddy polls Convex over HTTPS):
 //   queueSpeech (mutation) -> hardware_commands row, status 'generating'
@@ -71,7 +72,8 @@ async function synthesizeWav(text: string): Promise<Uint8Array<ArrayBuffer>> {
   const audio = Uint8Array.from(atob(audioContent), (c) => c.charCodeAt(0));
   // LINEAR16 responses already carry a WAV header; wrap raw PCM just in case.
   const isWav = String.fromCharCode(...audio.subarray(0, 4)) === "RIFF";
-  return isWav ? audio : wrapPcmAsWav(audio);
+  // The speaker is inside the teddy: make the speech as loud as it can play cleanly
+  return maximizeLoudness(isWav ? audio : wrapPcmAsWav(audio));
 }
 
 function wrapPcmAsWav(pcm: Uint8Array): Uint8Array<ArrayBuffer> {
