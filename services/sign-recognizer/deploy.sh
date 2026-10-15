@@ -11,6 +11,10 @@ set -euo pipefail
 
 REGION="${REGION:-asia-south1}"
 TOKEN="${SIGN_SERVICE_TOKEN:-$(openssl rand -hex 32)}"
+PROJECT="${PROJECT:-$(gcloud config get-value project 2>/dev/null)}"
+if [ -z "$PROJECT" ]; then read -r -p "Google Cloud project ID: " PROJECT; fi
+gcloud config set project "$PROJECT" >/dev/null
+echo "Token (copy it now, it is not shown again): $TOKEN"
 
 gcloud run deploy sign-recognizer \
   --source . \

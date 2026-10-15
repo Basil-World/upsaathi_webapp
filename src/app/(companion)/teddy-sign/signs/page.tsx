@@ -286,7 +286,8 @@ function PhoneTeacher({ sign, onClose }: { sign: { id: Id<"sign_classes">; name:
   };
 
   return (
-    <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.85)", zIndex: 100, display: "flex", flexDirection: "column", padding: "16px", gap: "12px" }}>
+    // Above the bottom navigation (z-index 1000) so the Record button isn't covered
+    <div style={{ position: "fixed", inset: 0, backgroundColor: "#0B0F1A", zIndex: 2000, display: "flex", flexDirection: "column", padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", gap: "12px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "#fff" }}>
         <div style={{ fontWeight: 700, fontSize: "1.1rem" }}>Teach “{sign.name}”</div>
         <button onClick={onClose} aria-label="Close" style={{ background: "none", border: "none", color: "#fff", cursor: "pointer" }}><X size={26} /></button>
