@@ -1,3 +1,4 @@
+import { boostLoudness } from "./audio";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -71,7 +72,7 @@ async function synthesizeWav(text: string): Promise<Uint8Array<ArrayBuffer>> {
   const audio = Uint8Array.from(atob(audioContent), (c) => c.charCodeAt(0));
   // LINEAR16 responses already carry a WAV header; wrap raw PCM just in case.
   const isWav = String.fromCharCode(...audio.subarray(0, 4)) === "RIFF";
-  return isWav ? audio : wrapPcmAsWav(audio);
+  return boostLoudness(isWav ? audio : wrapPcmAsWav(audio));
 }
 
 function wrapPcmAsWav(pcm: Uint8Array): Uint8Array<ArrayBuffer> {
