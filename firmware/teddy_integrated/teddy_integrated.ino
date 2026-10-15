@@ -1,5 +1,9 @@
 /*
- * UP Saathi ESP32 integrated node -- speaker-2.2.0
+ * UP Saathi ESP32 integrated node -- speaker-2.2.1
+ *
+ * 2.2.1: demo mode: alert on the FIRST window with cry >= 0.70 (was 3 windows in a row >= 0.85),
+ *        so the alert comes within one window of the cry. More false positives; raise
+ *        CRY_THRESHOLD / CRY_CONSECUTIVE_WINDOWS again for real use.
  *
  * 2.2.0: cry detection needs 3 consecutive windows >= 0.85 (was one window >= 0.70)
  *        and sends {"message","confidence"} to /api/cry-detected.
@@ -57,7 +61,7 @@
 
 static const char *BASE_URL = "https://intent-schnauzer-31.convex.site";
 static const char *DEVICE_ID = "teddy-esp32";
-static const char *FW_VERSION = "speaker-2.2.0";
+static const char *FW_VERSION = "speaker-2.2.1";
 static const uint32_t POLL_INTERVAL_MS = 10000;
 static const uint32_t RETRY_INTERVAL_MS = 5000;
 static const uint32_t CRY_COOLDOWN_MS = 30000;
@@ -71,8 +75,8 @@ static const size_t MAX_JSON_BYTES = 4096;
 static const size_t MAX_COMMAND_ID = 128;
 static const size_t MAX_AUDIO_URL = 2048;
 static const uint32_t MAX_TRANSFER_MS = 60000;
-static const float CRY_THRESHOLD = 0.85f;                     // was 0.70: too many false positives
-static const int CRY_CONSECUTIVE_WINDOWS = 3;                  // must hear crying in 3 windows in a row
+static const float CRY_THRESHOLD = 0.70f;                     // demo: first window (2.2.0 used 0.85)
+static const int CRY_CONSECUTIVE_WINDOWS = 1;                  // demo: alert on the first window (2.2.0 used 3 in a row)
 static const char *CRY_LABEL = "cry";
 static const uint32_t MIN_HEAP_FOR_AUDIO = 40000;
 
@@ -815,7 +819,7 @@ void loop() {
     Serial.printf("  %s: %.5f\n", prediction.label, prediction.value);
     if (!strcmp(prediction.label, CRY_LABEL)) cryScore = prediction.value;
   }
-  // Only report when crying is heard in several windows in a row, not on one spike
+  // Reports once crying is heard in CRY_CONSECUTIVE_WINDOWS windows in a row (1 = first window)
   if (cryScore >= CRY_THRESHOLD && !capturePaused()) {
     ++cryStreak;
     cryStreakPeak = fmaxf(cryStreakPeak, cryScore);
