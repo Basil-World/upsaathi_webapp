@@ -14,6 +14,8 @@ You'll set the same value in two places: on the service and in Convex.
 
 ## 2. Deploy to Google Cloud Run (same Google Cloud project as the TTS key)
 
+Easiest: in Google Cloud Shell run `cd services/sign-recognizer && ./deploy.sh`. It makes the token, deploys, checks `/health` and prints the two Convex values. The manual commands are below.
+
 From the repo root, on a machine with `gcloud` logged in:
 
 ```bash
@@ -68,7 +70,7 @@ On Linux, MediaPipe needs `libegl1 libgles2` (`sudo apt install libegl1 libgles2
 ## 6. Custom signs (app → Teddy Sign Reader → **Signs**)
 
 - **Add sign**: a name and what the teddy says (e.g. "Water" → "I want water").
-- **Teach with teddy**: the teddy camera takes 10 photos; every photo with a hand becomes an example. Needs the sign service to be online.
+- **Teach with teddy**: the teddy camera takes 10 photos; every photo with a hand becomes an example. Needs a phone with the app open, or the sign service online.
 - **Teach with phone**: the phone's front camera; hand points are found on the phone itself, 10 examples per recording.
 - Record each sign 2–3 times with small changes in angle and distance. A sign works as soon as it has 1 example; aim for 15+.
 - Examples live in Convex (`sign_classes`, `sign_samples`) and are sent with every recognition, so **new signs never need retraining or a redeploy**.
