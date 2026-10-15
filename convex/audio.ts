@@ -1,16 +1,14 @@
-// Makes speech WAVs as loud as the teddy's speaker can play them cleanly.
+// Makes speech WAVs louder without distorting them.
 //
-// The speaker sits inside the teddy, so we want maximum loudness. Google TTS output
-// peaks well below full scale and speech is mostly much quieter than its peaks, so:
-//   1. peak-normalise,
-//   2. soft-saturate (tanh) to lift quieter syllables (~+4 dB) without hard clipping,
-//   3. scale so the firmware's own x1.2 volume gain lands just below full scale.
+// Google TTS output peaks at roughly 40% of full scale. We apply one plain gain
+// (no saturation or compression, which made the small speaker crackle) so the peak
+// lands at TARGET_PEAK; the firmware then multiplies by its own x1.2 and the peak
+// stays below full scale, so nothing clips.
 
 // firmware/teddy_integrated: volume_level 1.2, then clamped to int16
 export const FIRMWARE_GAIN = 1.2;
-// Peak sample after processing: firmware gain then reaches ~98% of full scale
-export const PEAK_CEILING = Math.floor((32767 / FIRMWARE_GAIN) * 0.98);
-const DRIVE = 1.5; // tanh drive: higher = louder but more coloured
+export const TARGET_PEAK = Math.floor((32767 / FIRMWARE_GAIN) * 0.9); // ~90% of full scale after the firmware gain
+const MAX_GAIN = 3; // don't blow up very quiet audio (and its noise)
 
 /** Byte offset and length of the "data" chunk of a 16-bit PCM WAV, or null. */
 function findPcmData(wav: Uint8Array): { offset: number; length: number } | null {
@@ -37,8 +35,8 @@ function findPcmData(wav: Uint8Array): { offset: number; length: number } | null
   return null;
 }
 
-/** Returns a louder copy of a 16-bit PCM WAV; other formats are returned unchanged. */
-export function maximizeLoudness(wav: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+/** Returns a louder copy of a 16-bit PCM WAV (plain gain); other formats are returned unchanged. */
+export function boostLoudness(wav: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   const data = findPcmData(wav);
   if (!data || data.length === 0) return wav;
   const out = new Uint8Array(wav); // copy
@@ -48,12 +46,11 @@ export function maximizeLoudness(wav: Uint8Array<ArrayBuffer>): Uint8Array<Array
   let peak = 0;
   for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(view.getInt16(i * 2, true)));
   if (peak < 64) return wav; // silence: nothing to boost
+  const gain = Math.min(MAX_GAIN, TARGET_PEAK / peak);
+  if (gain <= 1) return wav; // already loud enough
 
-  const norm = Math.tanh(DRIVE);
   for (let i = 0; i < n; i++) {
-    const x = view.getInt16(i * 2, true) / peak; // -1..1
-    const y = (Math.tanh(DRIVE * x) / norm) * PEAK_CEILING;
-    view.setInt16(i * 2, Math.max(-32768, Math.min(32767, Math.round(y))), true);
+    view.setInt16(i * 2, Math.max(-32768, Math.min(32767, Math.round(view.getInt16(i * 2, true) * gain))), true);
   }
   return out;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { FIRMWARE_GAIN, PEAK_CEILING, maximizeLoudness } from "./audio";
+import { FIRMWARE_GAIN, TARGET_PEAK, boostLoudness } from "./audio";
 
 function wav(samples: number[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(44 + samples.length * 2);
@@ -17,32 +17,30 @@ const samplesOf = (w: Uint8Array) => {
   return Array.from({ length: (w.length - 44) / 2 }, (_, i) => v.getInt16(44 + i * 2, true));
 };
 const rms = (xs: number[]) => Math.sqrt(xs.reduce((a, x) => a + x * x, 0) / xs.length);
+describe("boostLoudness", () => {
+  const quiet = Array.from({ length: 1600 }, (_, i) => Math.round(Math.sin(i / 5) * (i < 800 ? 12000 : 3000)));
 
-describe("maximizeLoudness", () => {
-  // quiet speech-like signal: a sine at ~25% of full scale with a softer tail
-  const quiet = Array.from({ length: 1600 }, (_, i) => Math.round(Math.sin(i / 5) * (i < 800 ? 8000 : 2500)));
-
-  test("peaks reach the ceiling but never clip after the firmware's x1.2", () => {
-    const out = samplesOf(maximizeLoudness(wav(quiet)));
-    const peak = Math.max(...out.map(Math.abs));
-    expect(peak).toBe(PEAK_CEILING);
-    expect(peak * FIRMWARE_GAIN).toBeLessThan(32767);
+  test("one plain gain: waveform shape is unchanged, peak hits the target, no clipping after the firmware gain", () => {
+    const out = samplesOf(boostLoudness(wav(quiet)));
+    const gain = Math.max(...out.map(Math.abs)) / 12000;
+    expect(Math.max(...out.map(Math.abs))).toBeLessThanOrEqual(TARGET_PEAK);
+    expect(Math.max(...out.map(Math.abs)) * FIRMWARE_GAIN).toBeLessThan(32767);
+    expect(gain).toBeGreaterThan(1.2);
+    // linear: every sample scaled by the same factor (no saturation)
+    quiet.forEach((s, i) => expect(Math.abs(out[i] - s * gain)).toBeLessThan(2));
   });
 
-  test("speech gets much louder, quiet parts more than peaks", () => {
-    const out = samplesOf(maximizeLoudness(wav(quiet)));
-    expect(rms(out) / rms(quiet)).toBeGreaterThan(3); // > +9.5 dB overall
-    const tailGain = rms(out.slice(800)) / rms(quiet.slice(800));
-    const headGain = rms(out.slice(0, 800)) / rms(quiet.slice(0, 800));
-    expect(tailGain).toBeGreaterThan(headGain); // soft parts lifted more
+  test("gain is capped for very quiet audio", () => {
+    const out = samplesOf(boostLoudness(wav(quiet.map((s) => Math.round(s / 20)))));
+    expect(Math.max(...out.map(Math.abs))).toBeLessThanOrEqual(Math.round((12000 / 20) * 3) + 1);
   });
 
-  test("header untouched; silence and non-WAV data pass through", () => {
-    const input = wav(quiet);
-    expect(Array.from(maximizeLoudness(input).subarray(0, 44))).toEqual(Array.from(input.subarray(0, 44)));
-    const silence = wav(new Array(100).fill(0));
-    expect(maximizeLoudness(silence)).toBe(silence);
+  test("audio that is already loud, silence and non-WAV data are left alone", () => {
+    const loud = wav([TARGET_PEAK + 500, -TARGET_PEAK, 100]);
+    expect(boostLoudness(loud)).toBe(loud);
+    const silence = wav(new Array(100).fill(3));
+    expect(boostLoudness(silence)).toBe(silence);
     const junk = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
-    expect(maximizeLoudness(junk)).toBe(junk);
+    expect(boostLoudness(junk)).toBe(junk);
   });
 });
