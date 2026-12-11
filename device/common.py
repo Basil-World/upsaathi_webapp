@@ -29,6 +29,10 @@ for path in (HERE, os.path.join(HERE, "..", "services", "sign-recognizer")):
         break
 
 DEFAULTS: dict[str, Any] = {
+    "backend": "auto",  # npu (MaixPy on the SG2002 NPU) | cpu (OpenCV + MediaPipe) | auto: npu if MaixPy is there
+    "npu_model": "/root/models/hand_landmarks.mud",
+    "npu_width": 320,
+    "npu_height": 224,
     "base_url": "",
     "device_id": "teddy-001",
     "upload_token": "",
@@ -114,3 +118,21 @@ def load_sign_payload() -> tuple[list[dict], dict[str, str], Optional[str]]:
         if s.get("clip") and os.path.exists(os.path.join(LOCAL_AUDIO, s["clip"])):
             clips[s["speak"]] = os.path.join(LOCAL_AUDIO, s["clip"])  # a recorded voice wins
     return list(signs.values()), clips, bundle.get("version")
+
+
+def open_vision(cfg: dict[str, Any]):
+    """(camera, hand detector, mode). NPU mode when MaixPy is installed (or asked for),
+    otherwise OpenCV + MediaPipe on the CPU."""
+    backend = str(cfg.get("backend") or "auto").lower()
+    if backend in ("npu", "auto"):
+        try:
+            import vision_npu
+        except ImportError as e:
+            if backend == "npu":
+                raise RuntimeError(f"NPU mode needs the MaixPy system image ({e}). "
+                                   'Set "backend": "cpu" in config.json to use the CPU.') from e
+        else:
+            detector = vision_npu.HandDetector(cfg)
+            return vision_npu.Camera(cfg, detector), detector, "npu"
+    import vision
+    return vision.Camera(cfg), vision.HandDetector(), "cpu"

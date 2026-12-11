@@ -1,4 +1,4 @@
-"""Camera + hand points (MediaPipe) for the board.
+"""Camera + hand points with MediaPipe on the CPU ("cpu" mode; vision_npu.py is "npu" mode).
 
 If the board's camera doesn't open with OpenCV, replace Camera.read() with the code
 from your earlier 5-sign script that already reads frames. It only has to return a
@@ -40,6 +40,14 @@ class Camera:
         """Most recent frame (used by the teach listener while main.py reads the camera)."""
         with self._lock:
             return None if self._latest is None else self._latest.copy()
+
+    def latest_jpeg(self, quality: int = 85) -> Optional[bytes]:
+        """JPEG bytes of the latest frame (photos for teaching from the app)."""
+        frame = self.latest()
+        if frame is None:
+            return None
+        ok, jpg = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)])
+        return jpg.tobytes() if ok else None
 
     def close(self) -> None:
         self.cap.release()

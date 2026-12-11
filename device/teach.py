@@ -29,10 +29,10 @@ def slug(name: str) -> str:
 
 
 def capture(cfg: dict, seconds: float) -> list[dict]:
-    from vision import Camera, HandDetector
+    from common import open_vision
 
-    camera = Camera(cfg)
-    detector = HandDetector()
+    camera, detector, mode = open_vision(cfg)
+    print(f"  ({mode.upper()} mode)")
     try:
         for n in (3, 2, 1):
             print(f"  Get ready... {n}")
