@@ -90,6 +90,11 @@ export default function DevicesPage() {
   const deviceState = (d?: { lastSeen: number }): State => (!d ? "idle" : now - d.lastSeen < ONLINE_MS ? "ok" : "fail");
   const deviceStatus = (d?: { lastSeen: number }) =>
     !d ? "Never connected" : now - d.lastSeen < ONLINE_MS ? "Online" : `Offline · seen ${formatAgo(d.lastSeen, now)}`;
+  // The cry and fall sensors are on the same teddy board as the speaker (teddy-esp32),
+  // so they're only working while that board is checking in.
+  const teddyState = deviceState(speaker);
+  const sensorStatus = (last: string) =>
+    teddyState === "ok" ? last : `${!speaker ? "Teddy never connected" : "Teddy offline"} · ${last.charAt(0).toLowerCase()}${last.slice(1)}`;
 
   // ── tests
   const run = async (key: string, fn: () => Promise<Result>) => {
@@ -106,15 +111,26 @@ export default function DevicesPage() {
 
   const speakerResult: Result = !speakerCmd
     ? results.speaker ?? null
-    : !command
+    : command === undefined
       ? { text: "Sending…" }
-      : command.status === "failed"
-        ? { text: "Couldn't make the speech", ok: false }
-        : command.ackedAt
-          ? { text: "✓ Played. Did you hear it?", ok: true }
-          : command.sentAt
-            ? { text: "✓ Teddy is playing it", ok: true }
-            : { text: "Waiting for the teddy…" };
+      : command === null
+        ? { text: "The test message was cancelled before the teddy played it", ok: false }
+          : command.status === "failed"
+          ? { text: "Couldn't make the speech", ok: false }
+          : command.status === "expired"
+            ? { text: "The teddy didn't pick it up within 15 minutes. Is it on and connected to Wi-Fi?", ok: false }
+            : command.ackedAt
+              ? { text: "✓ Played. Did you hear it?", ok: true }
+              : command.sentAt
+                ? { text: "✓ Teddy is playing it", ok: true }
+                : deviceState(speaker) === "ok"
+                  ? { text: "Waiting for the teddy…" }
+                  : { text: "Teddy is offline. It will play when it reconnects (gives up after 15 min)." };
+
+  // Busy until the teddy takes the message or the server gives up on it, so tests don't pile up
+  const speakerWaiting =
+    busy === "speaker" ||
+    (speakerCmd !== null && (command === undefined || (command !== null && !command.sentAt && command.status !== "failed" && command.status !== "expired")));
 
   const cameraResult: Result = !cameraTest
     ? results.camera ?? null
@@ -130,9 +146,22 @@ export default function DevicesPage() {
       return { text: r.ok ? "✓ Alert received" : r.detail, ok: r.ok };
     });
 
-  const serviceState: State = !pipeline?.signServiceConfigured ? "idle" : results.service?.ok === false ? "fail" : "ok";
+  // "Set up" only means the address and token are saved in Convex. It shows green
+  // only after a Test reaches the service.
+  const serviceTested = results.service?.ok;
+  const serviceState: State = !pipeline?.signServiceConfigured ? "idle" : serviceTested === true ? "ok" : serviceTested === false ? "fail" : "idle";
+  const serviceStatus = !pipeline
+    ? "Checking…"
+    : !pipeline.signServiceConfigured
+      ? "Not set up"
+      : serviceTested === true
+        ? "Online"
+        : serviceTested === false
+          ? "Not responding"
+          : "Set up · tap Test to check it";
   const problems =
-    [deviceState(speaker), deviceState(camera)].filter((s) => s !== "ok").length + (pipeline && !pipeline.signServiceConfigured ? 1 : 0);
+    [deviceState(speaker), deviceState(camera)].filter((s) => s !== "ok").length +
+    (pipeline && (!pipeline.signServiceConfigured || serviceTested === false) ? 1 : 0);
   const loading = system === undefined || pipeline === undefined;
 
   return (
@@ -149,7 +178,7 @@ export default function DevicesPage() {
           name="Speaker"
           state={deviceState(speaker)}
           status={deviceStatus(speaker)}
-          testing={speakerResult?.text === "Sending…" || speakerResult?.text === "Waiting for the teddy…"}
+          testing={speakerWaiting}
           onTest={() => {
             setSpeakerCmd(null);
             void run("speaker", async () => {
@@ -188,8 +217,8 @@ export default function DevicesPage() {
         <Row
           icon={<Radio size={22} />}
           name="Cry sensor"
-          state="ok"
-          status={cryHistory?.[0] ? `Last cry ${formatWhen(cryHistory[0].timestamp, now)}` : "No cries yet"}
+          state={teddyState}
+          status={sensorStatus(cryHistory?.[0] ? `Last cry ${formatWhen(cryHistory[0].timestamp, now)}` : "No cries yet")}
           testing={busy === "cry"}
           onTest={() => void sensorTest("cry")}
           result={results.cry ?? null}
@@ -198,8 +227,8 @@ export default function DevicesPage() {
         <Row
           icon={<AlertTriangle size={22} />}
           name="Fall sensor"
-          state="ok"
-          status={fallHistory?.[0] ? `Last fall ${formatWhen(fallHistory[0].timestamp, now)}` : "No falls yet"}
+          state={teddyState}
+          status={sensorStatus(fallHistory?.[0] ? `Last fall ${formatWhen(fallHistory[0].timestamp, now)}` : "No falls yet")}
           testing={busy === "fall"}
           onTest={() => void sensorTest("fall")}
           result={results.fall ?? null}
@@ -209,7 +238,7 @@ export default function DevicesPage() {
           icon={<Hand size={22} />}
           name="Sign service"
           state={serviceState}
-          status={!pipeline ? "Checking…" : pipeline.signServiceConfigured ? "Set up" : "Not set up"}
+          status={serviceStatus}
           testing={busy === "service"}
           onTest={() =>
             void run("service", async () => {
