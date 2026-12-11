@@ -1,36 +1,86 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Upsaathi
 
-## Getting Started
+A caregiver companion app for a smart teddy. The teddy listens for cries, notices
+falls, says reminders out loud, and reads a child's **own** hand signs and speaks
+them. Parents see everything in the app.
 
-First, run the development server:
+**Live app:** https://upsaathi-webapp.vercel.app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Features
+
+| | What it does | Where |
+|---|---|---|
+| Cry detection | The teddy's microphone model sends an alert when the child cries | `/cry-detection`, `/alerts` |
+| Fall detection | The teddy's motion sensor sends an alert on a fall, with an alarm and a Call button for the emergency contact | `/fall-detection`, `/alerts` |
+| Reminders | Scheduled messages the teddy says out loud (Google text-to-speech) | `/reminders` |
+| Sign to speech | Custom signs taught for one child, recognised from hand points and spoken | `/teddy-sign`, `/teddy-sign/signs` |
+| Devices | Which parts of the teddy are online, with a Test button for each | `/devices` |
+
+Signs are **custom**: a child doesn't have to use a standard sign language. A parent
+teaches each sign with a few examples, and the teddy matches new hand shapes against
+them. No model retraining is needed.
+
+## How it fits together
+
+```
+Next.js app (Vercel)  ──►  Convex backend (database, functions, HTTP API, scheduler)
+                              ▲             ▲                 ▲
+     teddy ESP32 ─────────────┘             │                 │
+     cry + fall alerts, speaker polling     │                 │
+                                            │                 │
+     LicheeRV Nano board ───────────────────┘                 │
+     on-device sign reader: downloads signs, reads and        │
+     speaks them offline, takes photos for teaching           │
+                                                              │
+     sign recognizer (Python, Cloud Run) ─────────────────────┘
+     fallback when no phone reads the photos
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Folder | Contents |
+|---|---|
+| `src/` | Next.js app (pages, components, hooks) |
+| `convex/` | Backend: schema, functions, HTTP endpoints for the hardware (`http.ts`) |
+| `device/` | Offline sign reader for the LicheeRV Nano board ([README](device/README.md)) |
+| `firmware/` | ESP32 sketches: integrated teddy, speaker, camera |
+| `services/sign-recognizer/` | Python sign recognizer and its Cloud Run deploy script |
+| `docs/` | Hardware integration, sign camera, speaker, status dashboard, testing |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Run it locally
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Requirements: Node.js 20+ and a Convex account.
 
-## Learn More
+```sh
+npm install
+npx convex dev      # signs in, picks the project, writes .env.local, pushes convex/ on save
+npm run dev         # in a second terminal: http://localhost:3000
+```
 
-To learn more about Next.js, take a look at the following resources:
+`npx convex dev` pushes backend changes to the development deployment that the
+hardware also uses, so keep it on up-to-date code.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Convex environment variables
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Set them with `npx convex env set NAME value` (never commit them):
 
-## Deploy on Vercel
+| Variable | Used for |
+|---|---|
+| `GOOGLE_TTS_API_KEY` (and optional `GOOGLE_TTS_LANGUAGE`, `GOOGLE_TTS_VOICE`) | Speech for reminders, signs and board voice clips |
+| `SIGN_SERVICE_URL`, `SIGN_SERVICE_TOKEN` | Python sign recognizer fallback |
+| `CAMERA_UPLOAD_TOKEN` | Optional: required header for the camera and board endpoints |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Tests
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```sh
+npm test            # vitest + convex-test
+npm run lint
+```
+
+More in [docs/testing.md](docs/testing.md).
+
+## Deployments
+
+- **Web app:** Vercel builds `main` and pull-request previews, and only when website
+  files change (`vercel.json`, `scripts/vercel-ignore.sh`).
+- **Backend:** `npx convex deploy` (or `npx convex dev` for the development deployment).
+- **Board:** `cd device && python package.py`, then copy `device/dist/upsaathi-sign/`
+  to the SD card. See [device/README.md](device/README.md).
