@@ -1,0 +1,7 @@
+# Per-board settings and downloaded/taught signs
+config.json
+data/
+dist/
+__pycache__/
+recognizer.py
+hand_landmarker.task

@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { buildDeviceBundle } from "./deviceBundle";
 
 const http = httpRouter();
 
@@ -99,6 +100,22 @@ http.route({
     const trigger = await ctx.runMutation(internal.signCamera.claimTrigger, { deviceId });
     if (!trigger) return new Response(null, { status: 204 });
     return new Response(JSON.stringify(trigger), { status: 200, headers: { "Content-Type": "application/json" } });
+  }),
+});
+
+// On-device sign reader (device/ folder): downloads the signs taught in the app and a
+// speech clip per sign. Same token rule as the camera: x-upload-token is required
+// only when CAMERA_UPLOAD_TOKEN is set. See convex/deviceBundle.ts.
+http.route({
+  path: "/api/device-bundle",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const token = process.env.CAMERA_UPLOAD_TOKEN;
+    if (token && request.headers.get("x-upload-token") !== token) {
+      return new Response("unauthorized", { status: 401 });
+    }
+    const bundle = await buildDeviceBundle(ctx);
+    return new Response(JSON.stringify(bundle), { status: 200, headers: { "Content-Type": "application/json" } });
   }),
 });
 

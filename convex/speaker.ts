@@ -48,7 +48,7 @@ function requireEnv(name: string): string {
   return value;
 }
 
-async function synthesizeWav(text: string): Promise<Uint8Array<ArrayBuffer>> {
+export async function synthesizeWav(text: string): Promise<Uint8Array<ArrayBuffer>> {
   const res = await fetch("https://texttospeech.googleapis.com/v1/text:synthesize", {
     method: "POST",
     headers: {
