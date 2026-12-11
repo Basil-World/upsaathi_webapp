@@ -18,6 +18,8 @@ class Player:
         self.play_cmd = cfg.get("play_command") or ""
         self.speak_cmd = cfg.get("speak_command") or ""
         self.proc: Optional[subprocess.Popen] = None
+        self.volume = cfg.get("volume", 80)  # maix.audio only (aplay uses the system mixer)
+        self.maix_player = None
         self.warned: set[str] = set()
 
     def say(self, text: str, clip: Optional[str]) -> None:
@@ -32,9 +34,25 @@ class Player:
         try:
             self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError as e:
+            if clip and self._maix_play(clip):
+                return
             if cmd[0] not in self.warned:
                 self.warned.add(cmd[0])
                 print(f"  (can't play sound: {cmd[0]} not available: {e})")
+
+    def _maix_play(self, clip: str) -> bool:
+        """MaixPy system image without aplay: play the WAV with maix.audio."""
+        try:
+            from maix import audio
+            self.maix_player = audio.Player(clip, block=False)  # kept so it isn't freed mid-clip
+            self.maix_player.volume(int(self.volume))
+            self.maix_player.play()
+            return True
+        except Exception as e:
+            if "maix" not in self.warned:
+                self.warned.add("maix")
+                print(f"  (can't play sound with maix.audio either: {e})")
+            return False
 
 
 class SignReader:

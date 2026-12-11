@@ -3,7 +3,11 @@
     python3 main.py            run the demo
     python3 main.py --check    also print every frame's best match, to find weak signs
     python3 main.py --offline  don't use the internet at all (no teaching from the app, no sync)
-    python3 main.py --show     show the camera with the result (only with a screen attached)
+    python3 main.py --show     show the camera with the result (cpu mode, screen attached)
+
+Hand points run on the SG2002 NPU when the board has the MaixPy system image ("npu"
+mode, vision_npu.py), otherwise on the CPU with OpenCV + MediaPipe ("cpu" mode,
+vision.py). Force one with "backend" in config.json.
 
 Signs come from data/ (sync.py downloads the ones taught in the app; teach.py adds
 ones taught on the board). See README.md.
@@ -32,14 +36,17 @@ def main() -> int:
         if args.offline or not cfg["base_url"]:
             return 1
 
+    from common import open_vision
     from reader import Player, SignReader
-    from vision import Camera, HandDetector
 
-    camera = Camera(cfg)
-    detector = HandDetector()
+    camera, detector, mode = open_vision(cfg)
+    if args.show and mode != "cpu":
+        print("--show only works in cpu mode; ignoring it.")
+        args.show = False
     player = Player(cfg)
     reader = SignReader(cfg, signs, clips) if signs else None
-    print(f"Ready: {len(signs)} signs (bundle {version or 'none'}), {len(clips)} with a voice clip.")
+    print(f"Ready ({mode.upper()} mode): {len(signs)} signs (bundle {version or 'none'}), "
+          f"{len(clips)} with a voice clip.")
 
     helper = None
     if not args.offline and cfg["base_url"]:

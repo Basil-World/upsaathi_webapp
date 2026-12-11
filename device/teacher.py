@@ -18,8 +18,6 @@ import json
 import threading
 import time
 
-import cv2
-
 from common import http
 from sync import sync
 
@@ -75,13 +73,10 @@ class OnlineHelper(threading.Thread):
             sent = 0
             for i in range(1, count + 1):
                 time.sleep(interval_ms / 1000)
-                frame = self.camera.latest()
-                if frame is None:
+                jpg = self.camera.latest_jpeg(int(self.cfg.get("jpeg_quality", 85)))
+                if not jpg:
                     continue
-                ok, jpg = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), int(self.cfg.get("jpeg_quality", 85))])
-                if not ok:
-                    continue
-                status, body = http(self.cfg, "POST", "/api/camera-snapshot", body=jpg.tobytes(), timeout=20, headers={
+                status, body = http(self.cfg, "POST", "/api/camera-snapshot", body=jpg, timeout=20, headers={
                     "Content-Type": "image/jpeg",
                     "x-device-id": self.cfg["device_id"],
                     "x-sequence-id": sequence_id,

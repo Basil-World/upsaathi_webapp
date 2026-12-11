@@ -16,7 +16,7 @@ import sys
 
 from common import DATA, HERE, load_config
 
-FILES = ["main.py", "reader.py", "vision.py", "teacher.py", "teach.py", "sync.py", "common.py",
+FILES = ["main.py", "reader.py", "vision.py", "vision_npu.py", "teacher.py", "teach.py", "sync.py", "common.py",
          "config.example.json", "README.md"]
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
              "hand_landmarker/float16/1/hand_landmarker.task")

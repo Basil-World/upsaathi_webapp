@@ -5,9 +5,20 @@ speaker. **Recognition and speech run offline.** The internet is only used to fe
 the signs taught in the Upsaathi app, and to teach from the app.
 
 ```
-camera → MediaPipe hand points (21) → nearest-example classifier → same sign in 4 of the last 6 frames
-       → plays that sign's voice clip (aplay) → said once; again after the hand moves away
+camera → hand points (21) → nearest-example classifier → same sign in 4 of the last 6 frames
+       → plays that sign's voice clip → said once; again after the hand moves away
 ```
+
+The hand points come from one of two modes. `main.py` picks the NPU when the
+board runs Sipeed's MaixPy system image, otherwise the CPU (`"backend"` in `config.json`
+forces one):
+
+| Mode | Hand-point model | Runs on | Needs on the SD card |
+|---|---|---|---|
+| **npu** | MaixPy `nn.HandLandmarks` (ported from MediaPipe, INT8) | SG2002 NPU | MaixPy system image, firmware 4.9.3+ |
+| **cpu** | Google MediaPipe Hand Landmarker | CPU | Linux with OpenCV + MediaPipe (your earlier setup) |
+
+Everything after the hand points (classifier, teaching, sync, speech) is the same in both.
 
 ## What's in the folder
 
@@ -17,7 +28,9 @@ camera → MediaPipe hand points (21) → nearest-example classifier → same si
 | `teach.py` | Teach a sign on the board, offline (option B) |
 | `sync.py` | Download the signs taught in the app and their voice clips into `data/` |
 | `teacher.py` | Used by `main.py` when online: answers the app's "Teach with teddy" button (option A) and keeps signs up to date |
-| `reader.py`, `vision.py`, `common.py`, `recognizer.py` | Classifier, camera, hand points, shared code |
+| `vision_npu.py` | Camera + hand points on the NPU (MaixPy) |
+| `vision.py` | Camera + hand points on the CPU (OpenCV + MediaPipe) |
+| `reader.py`, `common.py`, `recognizer.py` | Classifier, voting, sound, shared code |
 | `config.json` | Settings (camera, speaker command, server address) |
 | `data/` | Downloaded signs (`bundle.json`), voice clips (`audio/`), signs taught on the board (`local_signs.json`) |
 
@@ -41,6 +54,34 @@ earlier 5-sign script into `Camera.read()` in `vision.py`. It only has to return
 
 If the picture is upside down or mirrored, set `"flip"` to `"vertical"`, `"horizontal"` or `"both"`.
 Mirroring doesn't affect recognition, which already tries both hands.
+
+## 1b. NPU mode (MaixPy system image)
+
+Use a **spare SD card**, so the working CPU setup stays untouched as a fallback.
+
+1. Download the latest MaixCAM system image (`maixcam-….img.xz`, version 4.9.3 or newer) from
+   [MaixPy releases](https://github.com/sipeed/MaixPy/releases) and flash it to the spare card with
+   balenaEtcher or Rufus. Don't format the card if Windows asks.
+2. Boot the LicheeRV Nano from that card. **Sipeed doesn't officially list this board for the
+   MaixCAM image**, so first check the camera works (e.g. MaixPy's camera example).
+3. Check the hand model is there: `ls /root/models/hand_landmarks.mud`.
+4. Copy the `upsaathi-sign` folder to `/root/upsaathi-sign` (SD card, `scp`, or MaixVision).
+5. Run it:
+   ```sh
+   cd /root/upsaathi-sign
+   python3 main.py --check        # must print "Ready (NPU mode)"
+   ```
+   Note the frames/s it prints and compare with CPU mode.
+6. Sound: it uses `aplay` if the image has it, otherwise MaixPy's `maix.audio` (set `"volume"`, 0–100).
+
+If the image doesn't boot, the camera doesn't work, or recognition is worse than in CPU mode,
+put the original card back: CPU mode is unchanged.
+
+| NPU setting | Default | Meaning |
+|---|---|---|
+| `backend` | `auto` | `npu`, `cpu`, or `auto` (NPU when MaixPy is installed) |
+| `npu_model` | `/root/models/hand_landmarks.mud` | Use `hand_landmarks_bf16.mud` for higher precision (slower) |
+| `npu_width`, `npu_height` | 320 × 224 | Camera size in NPU mode (frames are resized to the model anyway) |
 
 ## 2. Teach the child's signs
 
