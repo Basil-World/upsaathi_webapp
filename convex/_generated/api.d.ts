@@ -9,12 +9,15 @@
  */
 
 import type * as alerts from "../alerts.js";
+import type * as audio from "../audio.js";
+import type * as deviceBundle from "../deviceBundle.js";
 import type * as health from "../health.js";
 import type * as heartbeats from "../heartbeats.js";
 import type * as http from "../http.js";
 import type * as reminders from "../reminders.js";
 import type * as signCamera from "../signCamera.js";
 import type * as signCameraNode from "../signCameraNode.js";
+import type * as signClassifier from "../signClassifier.js";
 import type * as signTemplates from "../signTemplates.js";
 import type * as signs from "../signs.js";
 import type * as speaker from "../speaker.js";
@@ -27,12 +30,15 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   alerts: typeof alerts;
+  audio: typeof audio;
+  deviceBundle: typeof deviceBundle;
   health: typeof health;
   heartbeats: typeof heartbeats;
   http: typeof http;
   reminders: typeof reminders;
   signCamera: typeof signCamera;
   signCameraNode: typeof signCameraNode;
+  signClassifier: typeof signClassifier;
   signTemplates: typeof signTemplates;
   signs: typeof signs;
   speaker: typeof speaker;

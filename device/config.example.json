@@ -1,0 +1,23 @@
+{
+  "base_url": "https://intent-schnauzer-31.convex.site",
+  "device_id": "teddy-001",
+  "upload_token": "",
+
+  "camera": 0,
+  "width": 640,
+  "height": 480,
+  "flip": "none",
+
+  "window": 6,
+  "votes_needed": 4,
+  "min_confidence": 0.15,
+  "repeat_after_s": 4.0,
+
+  "play_command": "aplay -q {file}",
+  "speak_command": "espeak -s 140 {text}",
+
+  "sync_every_s": 20,
+  "teach_listener": true,
+  "jpeg_quality": 85,
+  "insecure_tls": false
+}

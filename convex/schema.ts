@@ -123,6 +123,14 @@ export default defineSchema({
     captureId: v.optional(v.id("sign_captures")),
     createdAt: v.number(),
   }).index("by_signId", ["signId"]),
+  // Speech clips for the on-device sign reader (GET /api/device-bundle): one WAV per
+  // phrase and voice, generated once with Google TTS and reused on every download.
+  device_audio: defineTable({
+    text: v.string(),
+    voice: v.string(), // language + voice name the clip was made with
+    storageId: v.id("_storage"),
+    createdAt: v.number(),
+  }).index("by_text_and_voice", ["text", "voice"]),
   device_heartbeats: defineTable({
     deviceId: v.string(), // e.g., 'teddy-esp32'
     lastSeen: v.number(),
