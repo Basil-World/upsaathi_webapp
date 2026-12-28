@@ -55,8 +55,7 @@ http.route({
         : "Fall detected by hardware!";
     const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 
-    await ctx.runMutation(internal.alerts.recordAlert, {
-      type: "fall_detection",
+    await ctx.runMutation(internal.alerts.recordFall, {
       message,
       accelDeviation: num(body.accelDeviation),
       gyroMagnitude: num(body.gyroMagnitude),

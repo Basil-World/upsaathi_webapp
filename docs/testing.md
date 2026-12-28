@@ -9,12 +9,13 @@ Time is faked, so the tests are deterministic.
 `convex/alerts.test.ts` covers cry detection end to end through `POST /api/cry-detected`:
 
 - a cry creates one unresolved alert the app can see
-- repeated cries within 2 minutes merge into one episode (count, highest confidence, first and last heard)
-- a cry after more than 2 minutes of silence starts a new episode
+- repeated cries within 5 minutes merge into one episode (count, highest confidence, first and last heard)
+- a cry after 5 minutes of silence starts a new episode
 - bad input (no JSON, blank message, confidence 1.7, non-number confidence, 500-character message) is handled safely
 - `/status` test cries are hidden from parents and never split an episode
 - "I've checked on the baby" resolves every open cry alert and leaves other alerts alone
-- a cry after the caregiver checked starts a fresh episode
+- the same crying doesn't alarm again right after the caregiver checked, but does if it carries on 5 minutes later
+- one fall that triggers the sensor several times is one alert; a second fall a minute after checking alarms again
 - history is newest first and includes checked episodes
 - the fall endpoint keeps numeric sensor values and drops invalid ones
 

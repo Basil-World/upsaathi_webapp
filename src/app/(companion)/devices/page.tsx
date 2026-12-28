@@ -10,7 +10,7 @@ import { locationStatus } from "@/utils/locationDisplay";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { saveEmergencyContact } from "@/utils/emergencyContact";
 import { TEDDY_ONLINE_MS, findTeddy } from "@/utils/teddyStatus";
-import { PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
+import { Contained, PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
 
 const ONLINE_MS = 30_000; // camera, which checks in every ~1 s
 const SPEAKER_TEST_TEXT = "Hello! This is the Upsaathi speaker test.";
@@ -62,6 +62,11 @@ function Row(props: {
   );
 }
 
+function GpsRow({ now }: { now: number }) {
+  const gps = locationStatus(useQuery(api.location.getLatest), now);
+  return <Row icon={<MapPin size={22} />} name="GPS" state={gps.state} status={gps.text} />;
+}
+
 export default function DevicesPage() {
   const now = useNow(2_000);
   const system = useQuery(api.health.getSystemStatus);
@@ -69,7 +74,6 @@ export default function DevicesPage() {
   const captures = useQuery(api.signCamera.recentCaptures);
   const cryHistory = useQuery(api.alerts.getCryHistory);
   const fallHistory = useQuery(api.alerts.getFallHistory);
-  const gps = locationStatus(useQuery(api.location.getLatest), now);
 
   const sendTestSound = useMutation(api.health.sendTestSound);
   const requestCapture = useMutation(api.signCamera.requestCapture);
@@ -237,7 +241,9 @@ export default function DevicesPage() {
           result={results.fall ?? null}
         />
 
-        <Row icon={<MapPin size={22} />} name="GPS" state={gps.state} status={gps.text} />
+        <Contained fallback={<Row icon={<MapPin size={22} />} name="GPS" state="idle" status="Not available right now" />}>
+          <GpsRow now={now} />
+        </Contained>
 
         <Row
           icon={<Hand size={22} />}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReference } from "convex/server";
@@ -8,6 +8,7 @@ import { CheckCircle2, ChevronLeft, Phone, UserPlus } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
+import { announceOnce } from "@/utils/alertMemory";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { telHref } from "@/utils/emergencyContact";
 import { teddyStatus } from "@/utils/teddyStatus";
@@ -36,7 +37,7 @@ export function DetectionMonitor(props: {
   const savedContact = useEmergencyContact();
   const [showAll, setShowAll] = useState(false);
   const [resolving, setResolving] = useState(false);
-  const spokenAlertId = useRef<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const alerts = useQuery(api.alerts.getAlerts);
   const history = useQuery(props.historyQuery, {});
@@ -47,26 +48,30 @@ export function DetectionMonitor(props: {
 
   // Announce each new episode once
   useEffect(() => {
-    if (!active || spokenAlertId.current === active._id) return;
-    spokenAlertId.current = active._id;
-    if ("speechSynthesis" in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(props.spokenAlarm));
+    if (active) announceOnce(active._id, props.spokenAlarm);
   }, [active, props.spokenAlarm]);
 
   const handleChecked = async () => {
     setResolving(true);
+    setFailed(false);
     try {
       await resolveAllOfType({ type });
+    } catch {
+      setFailed(true);
     } finally {
       setResolving(false);
     }
   };
 
+  const saveError = failed && (
+    <p role="alert" style={{ margin: 0, color: active ? "#FCA5A5" : colors.danger, fontSize: "0.9rem" }}>That didn&apos;t save. Check your connection and try again.</p>
+  );
   const contact = savedContact.phone ? savedContact : null;
   const contactLabel = contact ? `Call ${contact.name || contact.phone}` : "Add an emergency contact";
 
   if (active) {
     return (
-      <div style={{ minHeight: "100dvh", backgroundColor: "#1b1b1b", color: "#e5e5e5", display: "flex", flexDirection: "column", padding: "20px 24px 40px" }}>
+      <div style={{ minHeight: "100dvh", backgroundColor: "#1b1b1b", color: "#e5e5e5", display: "flex", flexDirection: "column", padding: "20px 24px 110px" }}>
         <Link href="/" aria-label="Back" style={{ color: "#888", display: "flex", width: "40px" }}><ChevronLeft size={28} /></Link>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "20px 0" }}>
           <div style={{ width: "170px", height: "170px", borderRadius: "50%", backgroundColor: "rgba(217,82,74,0.15)", boxShadow: "0 0 40px rgba(217,82,74,0.4)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "28px", position: "relative" }}>
@@ -83,6 +88,7 @@ export function DetectionMonitor(props: {
           </p>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          {saveError}
           <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success", { full: true }), padding: "18px", opacity: resolving ? 0.6 : 1 }}>
             <CheckCircle2 size={22} /> {resolving ? "Clearing…" : props.checkedLabel}
           </button>
@@ -96,6 +102,7 @@ export function DetectionMonitor(props: {
   }
 
   const rows = history ? (showAll ? history : history.slice(0, 5)) : [];
+  const unchecked = alerts?.filter((a) => a.type === type).length ?? 0;
   const off = teddy.status === "offline" || teddy.status === "never";
   const statusTitle = off ? "Not monitoring" : teddy.status === "checking" ? "Checking the teddy…" : "Monitoring the teddy";
   const statusText =
@@ -119,6 +126,17 @@ export function DetectionMonitor(props: {
           <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>{statusText}</div>
         </div>
       </div>
+
+      {/* An alarm ends after 10 minutes; anything nobody checked can still be cleared here */}
+      {unchecked > 0 && (
+        <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div style={{ fontWeight: 700, color: "var(--text-main)" }}>{unchecked} not checked yet</div>
+          {saveError}
+          <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success", { full: true }), opacity: resolving ? 0.6 : 1 }}>
+            <CheckCircle2 size={20} /> {resolving ? "Saving…" : props.checkedLabel}
+          </button>
+        </div>
+      )}
 
       {!contact && (
         <Link href="/devices#contact" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", backgroundColor: colors.warningSoft, color: "#92400E", fontSize: "0.9rem" }}>

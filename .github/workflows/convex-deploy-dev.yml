@@ -1,11 +1,12 @@
 name: Deploy Convex (dev)
 
-# Deploys convex/ to the dev deployment (dev/create-labs, intent-schnauzer-31).
+# Deploys convex/ to the dev deployment (dev/create-labs, intent-schnauzer-31) whenever
+# backend changes reach main, so the live app never runs ahead of its backend.
 # Needs repo secret CONVEX_DEPLOY_KEY = a deploy key for that deployment
 # (Convex dashboard -> intent-schnauzer-31 -> Settings -> URL & Deploy Key).
 on:
   push:
-    branches: [claude/admiring-faraday-ub7dp2]
+    branches: [main]
     paths:
       - "convex/**"
       - "convex.json"

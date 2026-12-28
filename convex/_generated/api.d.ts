@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as alertRules from "../alertRules.js";
 import type * as alerts from "../alerts.js";
 import type * as audio from "../audio.js";
 import type * as cleanup from "../cleanup.js";
@@ -32,6 +33,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  alertRules: typeof alertRules;
   alerts: typeof alerts;
   audio: typeof audio;
   cleanup: typeof cleanup;
