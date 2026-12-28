@@ -10,6 +10,7 @@ import type { Doc } from "../../convex/_generated/dataModel";
 import { formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { telHref } from "@/utils/emergencyContact";
+import { teddyStatus } from "@/utils/teddyStatus";
 import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
 
 type HistoryQuery = FunctionReference<"query", "public", Record<string, never>, Doc<"alerts">[]>;
@@ -39,6 +40,7 @@ export function DetectionMonitor(props: {
 
   const alerts = useQuery(api.alerts.getAlerts);
   const history = useQuery(props.historyQuery, {});
+  const teddy = teddyStatus(useQuery(api.health.getSystemStatus)?.devices, now);
   const resolveAllOfType = useMutation(api.alerts.resolveAllOfType);
 
   const active = alerts?.find((a) => a.type === type && isActiveAlert(a, now));
@@ -94,17 +96,27 @@ export function DetectionMonitor(props: {
   }
 
   const rows = history ? (showAll ? history : history.slice(0, 5)) : [];
+  const off = teddy.status === "offline" || teddy.status === "never";
+  const statusTitle = off ? "Not monitoring" : teddy.status === "checking" ? "Checking the teddy…" : "Monitoring the teddy";
+  const statusText =
+    teddy.status === "never"
+      ? "The teddy has never connected. Turn it on and check its Wi-Fi."
+      : teddy.status === "offline"
+        ? `The teddy is offline (last seen ${formatAgo(teddy.lastSeen ?? now, now)}). You won't get alerts until it reconnects.`
+        : teddy.status === "checking"
+          ? "Looking for the teddy's connection."
+          : props.idleText;
   return (
     <Screen>
       <PageHeader title={props.title} backHref="/" />
 
-      <div style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "14px" }}>
-        <div style={{ width: "52px", height: "52px", borderRadius: "50%", backgroundColor: colors.successSoft, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <Icon size={26} color={colors.success} />
+      <div role="status" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "14px", ...(off ? { backgroundColor: colors.dangerSoft } : {}) }}>
+        <div style={{ width: "52px", height: "52px", borderRadius: "50%", backgroundColor: off ? "#FEE2E2" : colors.successSoft, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <Icon size={26} color={off ? colors.danger : teddy.status === "checking" ? colors.muted : colors.success} />
         </div>
         <div>
-          <div style={{ fontWeight: 700, color: "var(--text-main)" }}>Monitoring the teddy</div>
-          <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>{props.idleText}</div>
+          <div style={{ fontWeight: 700, color: off ? colors.danger : "var(--text-main)" }}>{statusTitle}</div>
+          <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>{statusText}</div>
         </div>
       </div>
 

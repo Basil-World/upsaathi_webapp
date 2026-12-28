@@ -10,6 +10,8 @@
 
 import type * as alerts from "../alerts.js";
 import type * as audio from "../audio.js";
+import type * as cleanup from "../cleanup.js";
+import type * as crons from "../crons.js";
 import type * as deviceBundle from "../deviceBundle.js";
 import type * as health from "../health.js";
 import type * as heartbeats from "../heartbeats.js";
@@ -32,6 +34,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   alerts: typeof alerts;
   audio: typeof audio;
+  cleanup: typeof cleanup;
+  crons: typeof crons;
   deviceBundle: typeof deviceBundle;
   health: typeof health;
   heartbeats: typeof heartbeats;
