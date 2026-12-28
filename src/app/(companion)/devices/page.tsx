@@ -8,10 +8,10 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { formatAgo, formatWhen, useNow } from "@/utils/alertDisplay";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { saveEmergencyContact } from "@/utils/emergencyContact";
+import { TEDDY_ONLINE_MS, findTeddy } from "@/utils/teddyStatus";
 import { PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
 
-// Speaker polls every ~10 s, camera every ~1 s
-const ONLINE_MS = 30_000;
+const ONLINE_MS = 30_000; // camera, which checks in every ~1 s
 const SPEAKER_TEST_TEXT = "Hello! This is the Upsaathi speaker test.";
 
 type State = "ok" | "fail" | "idle";
@@ -85,11 +85,12 @@ export default function DevicesPage() {
   const devices = system?.devices ?? [];
   const latest = (pred: (d: (typeof devices)[number]) => boolean) =>
     devices.filter(pred).sort((a, b) => b.lastSeen - a.lastSeen)[0];
-  const speaker = latest((d) => d.source !== "camera-trigger" && !d.deviceId.endsWith("-cam"));
+  const speaker = findTeddy(devices);
   const camera = latest((d) => d.source === "camera-trigger");
-  const deviceState = (d?: { lastSeen: number }): State => (!d ? "idle" : now - d.lastSeen < ONLINE_MS ? "ok" : "fail");
+  const isOnline = (d: { lastSeen: number }) => now - d.lastSeen < (d === speaker ? TEDDY_ONLINE_MS : ONLINE_MS);
+  const deviceState = (d?: { lastSeen: number }): State => (!d ? "idle" : isOnline(d) ? "ok" : "fail");
   const deviceStatus = (d?: { lastSeen: number }) =>
-    !d ? "Never connected" : now - d.lastSeen < ONLINE_MS ? "Online" : `Offline · seen ${formatAgo(d.lastSeen, now)}`;
+    !d ? "Never connected" : isOnline(d) ? "Online" : `Offline · seen ${formatAgo(d.lastSeen, now)}`;
   // The cry and fall sensors are on the same teddy board as the speaker (teddy-esp32),
   // so they're only working while that board is checking in.
   const teddyState = deviceState(speaker);

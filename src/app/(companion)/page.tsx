@@ -7,6 +7,7 @@ import { useQuery } from "convex/react";
 import { AlertTriangle, Bell, BookOpen, ChevronDown, ChevronRight, Cpu, Gamepad2, Hand, Radio } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { formatWhen, isActiveAlert, useNow } from "@/utils/alertDisplay";
+import { findTeddy, teddyStatus } from "@/utils/teddyStatus";
 import { BrandWave, cardStyle, colors } from "@/components/ui";
 
 const ONLINE_MS = 30_000;
@@ -86,7 +87,17 @@ export default function Home() {
   const lastReading = captures?.find((c) => !c.teachSignId && (c.status === "done" || c.status === "failed"));
 
   const devices = system?.devices ?? [];
-  const speakerOn = devices.some((d) => d.source !== "camera-trigger" && !d.deviceId.endsWith("-cam") && now - d.lastSeen < ONLINE_MS);
+  const teddy = teddyStatus(system?.devices, now).status;
+  const speakerOn = teddy === "online";
+  // Never claim to be listening while the teddy can't detect anything
+  const sensorStatus = (working: string, last?: { timestamp: number }) =>
+    teddy === "checking"
+      ? "Checking…"
+      : teddy !== "online"
+        ? `Not monitoring · teddy ${findTeddy(devices) ? "offline" : "not connected"}`
+        : last
+          ? `Last: ${formatWhen(last.timestamp, now)}`
+          : working;
   const cameraOn = devices.some((d) => d.source === "camera-trigger" && now - d.lastSeen < ONLINE_MS);
   const allOn = speakerOn && cameraOn;
 
@@ -109,7 +120,7 @@ export default function Home() {
             color="#F97316"
             icon={<Radio size={24} />}
             alarm={Boolean(activeCry)}
-            status={activeCry ? "Crying now — tap to respond" : lastCry ? `Last: ${formatWhen(lastCry.timestamp, now)}` : "Listening"}
+            status={activeCry ? "Crying now — tap to respond" : sensorStatus("Listening", lastCry)}
           />
           <FeatureCard
             href="/fall-detection"
@@ -117,7 +128,7 @@ export default function Home() {
             color="#EF4444"
             icon={<AlertTriangle size={24} />}
             alarm={Boolean(activeFall)}
-            status={activeFall ? "Fall detected — tap to respond" : lastFall ? `Last: ${formatWhen(lastFall.timestamp, now)}` : "Watching"}
+            status={activeFall ? "Fall detected — tap to respond" : sensorStatus("Watching", lastFall)}
           />
           <FeatureCard
             href="/reminders"
