@@ -2,6 +2,7 @@ import { internalMutation, mutation, query, type MutationCtx } from "./_generate
 import type { Doc } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { repeatWindowMs } from "./alertRules";
+import { notifyPhones } from "./push";
 
 const withoutTests = (alerts: Doc<"alerts">[]) => alerts.filter((a) => !a.test);
 
@@ -72,6 +73,7 @@ async function recordDetection(ctx: MutationCtx, type: "cry_detection" | "fall_d
     }
   }
   const id = await ctx.db.insert("alerts", { type, ...detection, timestamp: now, lastDetectedAt: now, count: 1, resolved: false });
+  if (!detection.test) await notifyPhones(ctx, type, now);
   return { id, merged: false };
 }
 

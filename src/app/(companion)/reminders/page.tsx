@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Plus, Repeat, Trash2, X } from "lucide-react";
+import { TopIcons } from "@/components/TopIcons";
 import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
@@ -81,11 +82,14 @@ export default function RemindersPage() {
     <Screen>
       <PageHeader
         title="Reminders"
-        backHref="/"
+        tab
         right={
-          <button onClick={() => setShowAddModal(true)} style={buttonStyle("primary", { small: true })}>
-            <Plus size={16} /> Add
-          </button>
+          <>
+            <button onClick={() => setShowAddModal(true)} style={buttonStyle("primary", { small: true })}>
+              <Plus size={16} /> Add
+            </button>
+            <TopIcons />
+          </>
         }
       />
 

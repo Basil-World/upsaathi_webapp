@@ -102,13 +102,13 @@ export function Screen({ children, style }: { children: React.ReactNode; style?:
   );
 }
 
-/** Round back button + title. Without backHref the button goes back in history. */
-export function PageHeader({ title, backHref, right }: { title: string; backHref?: string; right?: React.ReactNode }) {
+/** Round back button + title. Without backHref the button goes back in history; pages in the bottom menu (`tab`) have none. */
+export function PageHeader({ title, backHref, tab, right }: { title: string; backHref?: string; tab?: boolean; right?: React.ReactNode }) {
   const router = useRouter();
   const icon = <ChevronLeft size={22} />;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "12px", paddingTop: "8px" }}>
-      {backHref ? (
+      {tab ? null : backHref ? (
         <Link href={backHref} aria-label="Back" style={roundIconButton}>{icon}</Link>
       ) : (
         <button onClick={() => router.back()} aria-label="Back" style={roundIconButton}>{icon}</button>

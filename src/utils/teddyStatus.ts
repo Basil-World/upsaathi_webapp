@@ -1,7 +1,8 @@
+import { TEDDY_DEVICE_ID } from "../../convex/heartbeats";
+
 // The teddy board (microphone, motion sensor, speaker) checks in every ~10 s, but not
 // while it plays a message, so allow a minute before calling it offline.
 export const TEDDY_ONLINE_MS = 60_000;
-const TEDDY_DEVICE_ID = "teddy-esp32";
 
 type Device = { deviceId: string; lastSeen: number };
 export type TeddyStatus = "checking" | "online" | "offline" | "never";

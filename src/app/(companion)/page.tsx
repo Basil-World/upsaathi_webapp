@@ -1,71 +1,137 @@
 "use client";
 
-import React, { useState } from "react";
-import Link from "next/link";
+import { useState, useSyncExternalStore } from "react";
 import Image from "next/image";
-import { useQuery } from "convex/react";
-import { AlertTriangle, Bell, BookOpen, ChevronDown, ChevronRight, Cpu, Gamepad2, Hand, MapPin, Radio } from "lucide-react";
+import Link from "next/link";
+import { useMutation, useQuery } from "convex/react";
+import { AlertTriangle, CheckCircle2, ChevronRight, Clock, Cpu, Hand, MapPin, Phone, Radio, UserPlus, WifiOff } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
-import { formatWhen, isActiveAlert, useNow } from "@/utils/alertDisplay";
+import type { Doc } from "../../../convex/_generated/dataModel";
+import { BarChart, CRY_COLOR, FALL_COLOR } from "@/components/BarChart";
+import { PlayList } from "@/components/PlayList";
+import { TopIcons } from "@/components/TopIcons";
+import { useEmergencyContact } from "@/hooks/useEmergencyContact";
+import { useWeekReport } from "@/hooks/useWeekReport";
+import { alertRoute, formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
+import { telHref } from "@/utils/emergencyContact";
 import { locationStatus } from "@/utils/locationDisplay";
-import { findTeddy, teddyStatus } from "@/utils/teddyStatus";
-import { BrandWave, Contained, cardStyle, colors } from "@/components/ui";
+import { teddyStatus } from "@/utils/teddyStatus";
+import { comparedText, dayName } from "@/utils/weekReport";
+import { BrandWave, Contained, buttonStyle, cardStyle, colors } from "@/components/ui";
 
-const ONLINE_MS = 30_000;
+const CAMERA_ONLINE_MS = 30_000;
 
-function FeatureCard(props: {
-  href: string;
-  title: string;
-  status: string;
-  color: string;
-  icon: React.ReactNode;
-  alarm?: boolean;
-}) {
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+
+/** A cry or fall happening now. It can only be cleared by saying the child was checked. */
+function AlarmCard({ alert, now }: { alert: Doc<"alerts">; now: number }) {
+  const resolveAllOfType = useMutation(api.alerts.resolveAllOfType);
+  const contact = useEmergencyContact();
+  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+  const fall = alert.type === "fall_detection";
+  const Icon = fall ? AlertTriangle : Radio;
+  const checked = async () => {
+    setState("saving");
+    try {
+      await resolveAllOfType({ type: alert.type });
+      setState("idle");
+    } catch {
+      setState("failed");
+    }
+  };
+  const small = { ...buttonStyle("danger", { full: true }), padding: "12px 10px", fontSize: "0.95rem" };
   return (
-    <Link href={props.href} style={{ textDecoration: "none", color: "inherit" }}>
-      <div
-        style={{
-          ...cardStyle,
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          gap: "12px",
-          backgroundColor: props.alarm ? colors.danger : "var(--card-bg)",
-          color: props.alarm ? "#fff" : "inherit",
-          boxShadow: "0 6px 20px rgba(0,0,0,0.06)",
-        }}
-      >
-        <div style={{ width: "52px", height: "52px", borderRadius: "50%", backgroundColor: props.alarm ? "rgba(255,255,255,0.2)" : props.color, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          {props.icon}
-        </div>
-        <div>
-          <div style={{ fontWeight: 800, fontSize: "1rem" }}>{props.title}</div>
-          <div style={{ fontSize: "0.8rem", marginTop: "2px", color: props.alarm ? "#FEE2E2" : "var(--text-secondary)" }}>{props.status}</div>
-        </div>
+    <div role="alert" style={{ borderRadius: "20px", padding: "16px", backgroundColor: colors.danger, color: "#fff" }}>
+      <Link href={alertRoute(alert.type)} style={{ display: "flex", alignItems: "center", gap: "12px", color: "inherit", textDecoration: "none" }}>
+        <Icon size={30} style={{ flexShrink: 0, animation: "pulse 1s infinite" }} />
+        <span style={{ flex: 1 }}>
+          <span style={{ display: "block", fontSize: "1.2rem", fontWeight: 800 }}>{fall ? "Fall detected" : "Crying now"}</span>
+          <span style={{ fontSize: "0.85rem" }}>{formatWhen(alert.timestamp, now)} · last {formatAgo(lastSeenAt(alert), now)}</span>
+        </span>
+        <ChevronRight size={20} />
+      </Link>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "14px" }}>
+        <button onClick={() => void checked()} disabled={state === "saving"} style={{ ...small, backgroundColor: "#fff", color: "#B91C1C" }}>
+          <CheckCircle2 size={18} /> {state === "saving" ? "Saving…" : "I've checked"}
+        </button>
+        <Link href={contact.phone ? telHref(contact.phone) : "/profile#contact"} style={{ ...small, border: "2px solid #fff", minWidth: 0 }}>
+          {contact.phone ? <Phone size={18} style={{ flexShrink: 0 }} /> : <UserPlus size={18} style={{ flexShrink: 0 }} />}
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{contact.phone ? `Call ${contact.name || "contact"}` : "Add contact"}</span>
+        </Link>
       </div>
+      {state === "failed" && <div style={{ marginTop: "10px", fontSize: "0.85rem" }}>That didn&apos;t save. Check your connection and try again.</div>}
+    </div>
+  );
+}
+
+function StatusCard({ href, icon, title, text, bg, color }: { href: string; icon: React.ReactNode; title: string; text: string; bg: string; color: string }) {
+  return (
+    <Link href={href} role="status" style={{ display: "flex", alignItems: "center", gap: "12px", borderRadius: "20px", padding: "14px 16px", backgroundColor: bg, color, textDecoration: "none" }}>
+      <span style={{ display: "flex", flexShrink: 0 }}>{icon}</span>
+      <span style={{ flex: 1 }}>
+        <span style={{ display: "block", fontWeight: 700 }}>{title}</span>
+        <span style={{ fontSize: "0.85rem" }}>{text}</span>
+      </span>
+      <ChevronRight size={20} />
     </Link>
   );
 }
 
-function ComingSoonCard({ title, text, icon }: { title: string; text: string; icon: React.ReactNode }) {
+function SectionTitle({ title, href, link }: { title: string; href?: string; link?: string }) {
   return (
-    <div
-      aria-disabled="true"
-      style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "10px", backgroundColor: "#F8FAFC", border: `1px dashed ${colors.border}`, boxShadow: "none", color: colors.muted }}
-    >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ width: "40px", height: "40px", borderRadius: "50%", backgroundColor: "#E2E8F0", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          {icon}
-        </div>
-        <span style={{ fontSize: "0.65rem", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", backgroundColor: colors.primarySoft, color: colors.primary }}>
-          SOON
-        </span>
-      </div>
-      <div>
-        <div style={{ fontWeight: 700, color: "var(--text-main)", opacity: 0.7 }}>{title}</div>
-        <div style={{ fontSize: "0.75rem", marginTop: "2px" }}>{text}</div>
-      </div>
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", margin: "10px 2px -2px" }}>
+      <h2 style={{ margin: 0, fontSize: "1.05rem" }}>{title}</h2>
+      {href && <Link href={href} style={{ fontSize: "0.85rem", fontWeight: 600, color: colors.primary, textDecoration: "none" }}>{link}</Link>}
     </div>
+  );
+}
+
+function WeekCards({ now }: { now: number }) {
+  const r = useWeekReport(now);
+  // The same scale for both, so one fall never looks as big as many cries
+  const max = r ? Math.max(4, ...r.cries.perDay, ...r.falls.perDay) : 0;
+  const tiles = [
+    { name: "Cries", href: "/cry-detection", icon: <Radio size={16} color={CRY_COLOR} />, color: CRY_COLOR, counts: r?.cries },
+    { name: "Falls", href: "/fall-detection", icon: <AlertTriangle size={16} color={FALL_COLOR} />, color: FALL_COLOR, counts: r?.falls },
+  ];
+  return (
+    <>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+        {tiles.map(({ name, href, icon, color, counts }) => (
+          <Link key={name} href={href} style={{ ...cardStyle, padding: "14px", minHeight: "176px", color: "inherit", textDecoration: "none" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.85rem", fontWeight: 600, color: "#475569" }}>{icon} {name}</div>
+            <div style={{ fontSize: "1.9rem", fontWeight: 800, lineHeight: 1.2 }}>{counts ? counts.total : "–"}</div>
+            <div style={{ fontSize: "0.75rem", color: "#475569", minHeight: "2.4em", lineHeight: 1.2 }}>{counts ? comparedText(counts) : "Loading…"}</div>
+            {r && counts && (
+              <BarChart
+                bars={r.days.map((d, i) => ({ key: d, label: dayName(d, "narrow"), value: counts.perDay[i] }))}
+                color={color}
+                max={max}
+                summary={`${name} per day: ${r.days.map((d, i) => `${dayName(d)} ${counts.perDay[i]}`).join(", ")}`}
+              />
+            )}
+          </Link>
+        ))}
+      </div>
+      {r && r.offlineDays.length > 0 && (
+        <p style={{ margin: "0 2px", fontSize: "0.8rem" }}>The teddy was offline for part of {r.offlineDays.map((d) => dayName(d)).join(", ")}, so some may be missing.</p>
+      )}
+    </>
+  );
+}
+
+function LinkCard({ href, icon, title, text }: { href: string; icon: React.ReactNode; title: string; text: React.ReactNode }) {
+  return (
+    <Link href={href} style={{ ...cardStyle, padding: "12px", display: "flex", alignItems: "center", gap: "10px", color: "inherit", textDecoration: "none", minWidth: 0 }}>
+      <span style={{ display: "flex", color: colors.primary, flexShrink: 0 }}>{icon}</span>
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: "block", fontWeight: 600, fontSize: "0.9rem" }}>{title}</span>
+        <span style={{ display: "block", fontSize: "0.75rem", lineHeight: 1.3, color: "var(--text-secondary)" }}>{text}</span>
+      </span>
+    </Link>
   );
 }
 
@@ -75,127 +141,64 @@ function LocationText({ now }: { now: number }) {
 
 export default function Home() {
   const now = useNow(10_000);
-  const [showSoon, setShowSoon] = useState(false);
+  // The page is built ahead of time, when the caregiver's time of day isn't known
+  const hello = useSyncExternalStore(() => () => {}, greeting, () => "Hello");
   const alerts = useQuery(api.alerts.getAlerts);
   const reminders = useQuery(api.reminders.getReminders, {});
   const captures = useQuery(api.signCamera.recentCaptures);
   const system = useQuery(api.health.getSystemStatus);
 
-  const activeCry = alerts?.find((a) => a.type === "cry_detection" && isActiveAlert(a, now));
-  const activeFall = alerts?.find((a) => a.type === "fall_detection" && isActiveAlert(a, now));
-  const lastCry = alerts?.find((a) => a.type === "cry_detection");
-  const lastFall = alerts?.find((a) => a.type === "fall_detection");
+  const detections = alerts?.filter((a) => a.type !== "reminder");
+  const alarms = ["fall_detection", "cry_detection"].flatMap((type) => detections?.find((a) => a.type === type && isActiveAlert(a, now)) ?? []);
+  const unchecked = detections?.length ?? 0;
+  const teddy = teddyStatus(system?.devices, now);
+  const cameraOn = system?.devices.some((d) => d.source === "camera-trigger" && now - d.lastSeen < CAMERA_ONLINE_MS);
 
   const nextReminder = reminders
     ?.filter((r) => r.isActive && r.fireAt !== undefined && r.fireAt > now)
     .sort((a, b) => (a.fireAt ?? 0) - (b.fireAt ?? 0))[0];
   const lastReading = captures?.find((c) => !c.teachSignId && (c.status === "done" || c.status === "failed"));
 
-  const devices = system?.devices ?? [];
-  const teddy = teddyStatus(system?.devices, now).status;
-  const speakerOn = teddy === "online";
-  // Never claim to be listening while the teddy can't detect anything
-  const sensorStatus = (working: string, last?: { timestamp: number }) =>
-    teddy === "checking"
-      ? "Checking…"
-      : teddy !== "online"
-        ? `Not monitoring · teddy ${findTeddy(devices) ? "offline" : "not connected"}`
-        : last
-          ? `Last: ${formatWhen(last.timestamp, now)}`
-          : working;
-  const cameraOn = devices.some((d) => d.source === "camera-trigger" && now - d.lastSeen < ONLINE_MS);
-  const allOn = speakerOn && cameraOn;
-
   return (
     <div style={{ position: "relative", minHeight: "100dvh", backgroundColor: "#FAFAFA" }}>
       <BrandWave />
-      <header style={{ position: "relative", zIndex: 1, padding: "120px 24px 16px" }}>
+      <div style={{ position: "absolute", top: "20px", right: "20px", zIndex: 2 }}><TopIcons /></div>
+      <header style={{ position: "relative", zIndex: 1, padding: "112px 20px 14px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <Image src="/logo.png" alt="" width={32} height={32} />
-          <p style={{ margin: 0, fontWeight: 900, color: "#213592", fontSize: "1.1rem", letterSpacing: "0.5px" }}>Upsaathi</p>
+          <Image src="/logo.png" alt="" width={28} height={28} />
+          <p style={{ margin: 0, fontWeight: 900, color: "#213592", letterSpacing: "0.5px" }}>Upsaathi</p>
         </div>
-        <h1 style={{ margin: "4px 0 0", fontSize: "2rem", fontWeight: 800, lineHeight: 1.15, color: "#111" }}>Teddy companion</h1>
+        <h1 style={{ margin: "2px 0 0", fontSize: "1.8rem", fontWeight: 800, lineHeight: 1.15, color: "#111" }}>{hello}</h1>
       </header>
 
       <section style={{ position: "relative", zIndex: 1, padding: "0 20px 120px", display: "flex", flexDirection: "column", gap: "12px" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-          <FeatureCard
-            href="/cry-detection"
-            title="Cry detection"
-            color="#F97316"
-            icon={<Radio size={24} />}
-            alarm={Boolean(activeCry)}
-            status={activeCry ? "Crying now — tap to respond" : sensorStatus("Listening", lastCry)}
-          />
-          <FeatureCard
-            href="/fall-detection"
-            title="Fall detection"
-            color="#EF4444"
-            icon={<AlertTriangle size={24} />}
-            alarm={Boolean(activeFall)}
-            status={activeFall ? "Fall detected — tap to respond" : sensorStatus("Watching", lastFall)}
-          />
-          <FeatureCard
-            href="/reminders"
-            title="Reminders"
-            color="#10B981"
-            icon={<Bell size={24} />}
-            status={nextReminder ? `Next: ${nextReminder.title} at ${nextReminder.time}` : "None coming up"}
-          />
-          <FeatureCard
-            href="/teddy-sign"
-            title="Sign to speech"
-            color="#4F46E5"
-            icon={<Hand size={24} />}
-            status={lastReading?.sign ? `Last: “${lastReading.sign}”` : "Read a sign with the teddy camera"}
-          />
-        </div>
-
-        <Link href="/location" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", color: "inherit" }}>
-          <div style={{ width: "44px", height: "44px", borderRadius: "12px", backgroundColor: colors.primarySoft, color: colors.primary, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-            <MapPin size={22} />
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700 }}>Teddy location</div>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}><Contained fallback="Not available right now"><LocationText now={now} /></Contained></div>
-          </div>
-          <ChevronRight size={20} color={colors.muted} />
-        </Link>
-
-        <Link href="/devices" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", color: "inherit" }}>
-          <div style={{ width: "44px", height: "44px", borderRadius: "12px", backgroundColor: allOn ? colors.successSoft : colors.warningSoft, color: allOn ? colors.success : "#B45309", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-            <Cpu size={22} />
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700 }}>Devices</div>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-              {system === undefined
-                ? "Checking…"
-                : `Speaker ${speakerOn ? "online" : "offline"} · Camera ${cameraOn ? "online" : "offline"}`}
-            </div>
-          </div>
-          <ChevronRight size={20} color={colors.muted} />
-        </Link>
-
-        <button
-          onClick={() => setShowSoon((v) => !v)}
-          aria-expanded={showSoon}
-          style={{
-            display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%",
-            marginTop: "4px", padding: "10px 4px", background: "none", border: "none", cursor: "pointer",
-            fontFamily: "inherit", fontSize: "0.85rem", fontWeight: 700, color: "var(--text-secondary)",
-            textTransform: "uppercase", letterSpacing: "0.5px",
-          }}
-        >
-          Coming soon
-          <ChevronDown size={20} style={{ transform: showSoon ? "rotate(180deg)" : "none", transition: "transform 0.2s ease" }} />
-        </button>
-        {showSoon && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-            <ComingSoonCard title="Speech game" text="Fun word practice with the teddy" icon={<Gamepad2 size={22} />} />
-            <ComingSoonCard title="Daily journal" text="Routines and daily notes" icon={<BookOpen size={22} />} />
-          </div>
+        {alarms.map((a) => <AlarmCard key={a._id} alert={a} now={now} />)}
+        {/* Never "all calm" while the teddy can't hear anything, or while something waits to be checked */}
+        {teddy.status === "offline" || teddy.status === "never" ? (
+          <StatusCard href="/devices" icon={<WifiOff size={26} />} title="Not monitoring" bg="#FEE2E2" color="#991B1B"
+            text={teddy.lastSeen ? `Teddy offline, last seen ${formatAgo(teddy.lastSeen, now)}. No alerts until it reconnects.` : "The teddy has never connected."} />
+        ) : alarms.length > 0 ? null : alerts === undefined || teddy.status === "checking" ? (
+          <StatusCard href="/devices" icon={<Cpu size={26} />} title="Checking the teddy…" text="One moment" bg="#F1F5F9" color="#475569" />
+        ) : unchecked > 0 ? null : (
+          <StatusCard href="/devices" icon={<CheckCircle2 size={26} />} title="All calm" text="The teddy is listening" bg="#DCFCE7" color="#14532D" />
         )}
+        {alarms.length === 0 && unchecked > 0 && (
+          <StatusCard href="/alerts" icon={<AlertTriangle size={26} />} title={`${unchecked >= 50 ? "50 or more" : unchecked} not checked yet`} text="Earlier cries or falls" bg="#FEF3C7" color="#78350F" />
+        )}
+
+        <SectionTitle title="Last 7 days" href="/report" link="See report" />
+        <Contained fallback={<div style={{ ...cardStyle, fontSize: "0.9rem", color: "var(--text-secondary)" }}>The charts aren&apos;t available right now.</div>}><WeekCards now={now} /></Contained>
+
+        <SectionTitle title="Play and learn" />
+        <PlayList />
+
+        <SectionTitle title="Teddy" />
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <LinkCard href="/reminders" icon={<Clock size={22} />} title="Reminders" text={nextReminder ? `Next: ${nextReminder.title} at ${nextReminder.time}` : "None coming up"} />
+          <LinkCard href="/teddy-sign" icon={<Hand size={22} />} title="Sign to speech" text={lastReading?.sign ? `Last: “${lastReading.sign}”` : "Read a sign"} />
+          <LinkCard href="/location" icon={<MapPin size={22} />} title="Location" text={<Contained fallback="Not available right now"><LocationText now={now} /></Contained>} />
+          <LinkCard href="/devices" icon={<Cpu size={22} />} title="Devices" text={system === undefined ? "Checking…" : `Teddy ${teddy.status === "online" ? "on" : "off"}, camera ${cameraOn ? "on" : "off"}`} />
+        </div>
       </section>
     </div>
   );

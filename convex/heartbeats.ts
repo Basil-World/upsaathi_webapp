@@ -1,5 +1,11 @@
 import type { MutationCtx } from "./_generated/server";
 
+/** The teddy board that hears cries and feels falls. */
+export const TEDDY_DEVICE_ID = "teddy-esp32";
+
+const HOUR_MS = 60 * 60 * 1000;
+const hourOf = (ms: number) => Math.floor(ms / HOUR_MS) * HOUR_MS;
+
 export async function upsertHeartbeat(
   ctx: MutationCtx,
   args: { deviceId: string; source: string; rssi?: number; firmware?: string; uptimeMs?: number },
@@ -8,10 +14,21 @@ export async function upsertHeartbeat(
     .query("device_heartbeats")
     .withIndex("by_deviceId", (q) => q.eq("deviceId", args.deviceId))
     .unique();
-  const fields = { ...args, lastSeen: Date.now() };
+  const now = Date.now();
+  const fields = { ...args, lastSeen: now };
+  if (args.deviceId === TEDDY_DEVICE_ID) await recordOnlineHour(ctx, args.deviceId, hourOf(now));
   if (existing) {
     await ctx.db.patch(existing._id, fields);
   } else {
     await ctx.db.insert("device_heartbeats", fields);
   }
+}
+
+// At most one write per hour, however often the teddy checks in
+async function recordOnlineHour(ctx: MutationCtx, deviceId: string, hour: number) {
+  const recorded = await ctx.db
+    .query("teddy_online_hours")
+    .withIndex("by_deviceId_and_hour", (q) => q.eq("deviceId", deviceId).eq("hour", hour))
+    .first();
+  if (!recorded) await ctx.db.insert("teddy_online_hours", { deviceId, hour });
 }

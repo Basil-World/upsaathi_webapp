@@ -1,0 +1,86 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useMutation, useQuery } from "convex/react";
+import { BarChart3, ChevronRight, UserRound } from "lucide-react";
+import { api } from "../../../../convex/_generated/api";
+import { EmergencyContact } from "@/components/EmergencyContact";
+import { PhoneNotifications } from "@/components/PhoneNotifications";
+import { Contained, EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
+
+function ChildCard() {
+  const profile = useQuery(api.childProfile.get);
+  const save = useMutation(api.childProfile.save);
+  const [draft, setDraft] = useState<{ name: string; age: string } | null>(null);
+  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
+
+  const submit = async (values: { name: string; age: string }) => {
+    setState("saving");
+    try {
+      await save({ name: values.name, age: values.age === "" ? undefined : Number(values.age) });
+      setDraft(null);
+      setState("idle");
+    } catch {
+      setState("failed");
+    }
+  };
+
+  return (
+    <div style={{ ...cardStyle, padding: "20px", textAlign: "center" }}>
+      <div style={{ width: "84px", height: "84px", borderRadius: "50%", margin: "0 auto 10px", backgroundColor: colors.primarySoft, color: colors.primary, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <UserRound size={42} />
+      </div>
+      {draft ? (
+        <form onSubmit={(e) => { e.preventDefault(); void submit(draft); }} style={{ display: "flex", flexDirection: "column", gap: "10px", textAlign: "left" }}>
+          <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+            Name or nickname
+            <input style={inputStyle} value={draft.name} maxLength={40} required autoComplete="off" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          </label>
+          <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+            Age (optional)
+            <input style={inputStyle} type="number" inputMode="numeric" min={0} max={18} step={1} value={draft.age} onChange={(e) => setDraft({ ...draft, age: e.target.value })} />
+          </label>
+          <p style={{ margin: 0, fontSize: "0.8rem" }}>The app has no login yet, so anyone with its link can see this. A nickname is best.</p>
+          {state === "failed" && <p role="alert" style={{ margin: 0, fontSize: "0.85rem", color: colors.danger }}>That didn&apos;t save. Check your connection and try again.</p>}
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button type="button" onClick={() => { setDraft(null); setState("idle"); }} style={{ ...buttonStyle("secondary", { small: true }), flex: 1 }}>Cancel</button>
+            <button type="submit" disabled={state === "saving" || !draft.name.trim()} style={{ ...buttonStyle("primary", { small: true }), flex: 1, opacity: state === "saving" || !draft.name.trim() ? 0.5 : 1 }}>
+              {state === "saving" ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <div style={{ fontSize: "1.25rem", fontWeight: 800, overflowWrap: "anywhere" }}>{profile === undefined ? "Loading…" : (profile?.name ?? "Your child")}</div>
+          {profile?.age !== undefined && <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)" }}>Age {profile.age}</div>}
+          {profile !== undefined && (
+            <button onClick={() => setDraft({ name: profile?.name ?? "", age: profile?.age?.toString() ?? "" })} style={{ ...buttonStyle(profile ? "secondary" : "primary", { small: true }), marginTop: "12px" }}>
+              {profile ? "Edit" : "Add your child"}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+const heading = { margin: "6px 2px -6px", fontSize: "1rem" } as const;
+
+export default function ProfilePage() {
+  return (
+    <Screen>
+      <PageHeader title="Profile" backHref="/" />
+      <Contained fallback={<EmptyState>Your child&apos;s details aren&apos;t available right now.</EmptyState>}><ChildCard /></Contained>
+      <h2 style={heading}>This phone</h2>
+      <EmergencyContact />
+      <Contained fallback={null}><PhoneNotifications /></Contained>
+      <h2 style={heading}>Reports</h2>
+      <Link href="/report" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", color: "inherit", textDecoration: "none" }}>
+        <BarChart3 size={22} color={colors.primary} style={{ flexShrink: 0 }} />
+        <span style={{ flex: 1, fontWeight: 600 }}>Weekly report</span>
+        <ChevronRight size={20} color={colors.muted} />
+      </Link>
+    </Screen>
+  );
+}

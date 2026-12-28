@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Clock, Cpu, Home } from "lucide-react";
+import { Clock, Cpu, Gamepad2, Home } from "lucide-react";
 
 const NAV_ITEMS = [
   { name: "Home", href: "/", icon: Home, color: "#4F46E5", bg: "#EEF2FF" },
-  { name: "Alerts", href: "/alerts", icon: Bell, color: "#DC2626", bg: "#FEF2F2" },
+  { name: "Play", href: "/play", icon: Gamepad2, color: "#C2410C", bg: "#FFEDD5" },
   { name: "Reminders", href: "/reminders", icon: Clock, color: "#059669", bg: "#ECFDF5" },
   { name: "Devices", href: "/devices", icon: Cpu, color: "#0284C7", bg: "#F0F9FF" },
 ];
