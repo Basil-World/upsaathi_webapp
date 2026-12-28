@@ -45,7 +45,7 @@ describe("cry detection: POST /api/cry-detected", () => {
     expect(await t.query(api.alerts.getCryHistory, {})).toHaveLength(1);
   });
 
-  test("repeated cries within 2 minutes merge into one episode", async () => {
+  test("repeated cries within 5 minutes merge into one episode", async () => {
     const t = convexTest(schema, modules);
     await postCry(t, { confidence: 0.86 });
     vi.advanceTimersByTime(30 * SECOND);
@@ -64,10 +64,10 @@ describe("cry detection: POST /api/cry-detected", () => {
     });
   });
 
-  test("a cry after more than 2 minutes of silence starts a new episode", async () => {
+  test("a cry after 5 minutes of silence starts a new episode", async () => {
     const t = convexTest(schema, modules);
     await postCry(t, {});
-    vi.advanceTimersByTime(2 * 60 * SECOND + SECOND);
+    vi.advanceTimersByTime(5 * 60 * SECOND);
     await postCry(t, {});
 
     const alerts = await t.query(api.alerts.getAlerts, {});
@@ -78,9 +78,9 @@ describe("cry detection: POST /api/cry-detected", () => {
   test("bad or missing input is still recorded safely", async () => {
     const t = convexTest(schema, modules);
     expect((await postCry(t, "not json")).status).toBe(200);
-    vi.advanceTimersByTime(3 * 60 * SECOND);
+    vi.advanceTimersByTime(5 * 60 * SECOND);
     await postCry(t, { message: "  ", confidence: 1.7 });
-    vi.advanceTimersByTime(3 * 60 * SECOND);
+    vi.advanceTimersByTime(5 * 60 * SECOND);
     await postCry(t, { message: "x".repeat(500), confidence: "high" });
 
     const [longMsg, clamped, noJson] = await t.query(api.alerts.getAlerts, {});
@@ -128,16 +128,31 @@ describe("cry detection: caregiver actions", () => {
     expect(history.every((a) => a.resolved && a.resolvedAt === START + 5 * 60 * SECOND)).toBe(true);
   });
 
-  test("a cry after the caregiver checked starts a fresh episode", async () => {
+  test("the same crying doesn't alarm again right after the caregiver checked", async () => {
     const t = convexTest(schema, modules);
     await postCry(t, {});
     await t.mutation(api.alerts.resolveAllOfType, { type: "cry_detection" });
-    vi.advanceTimersByTime(10 * SECOND);
-    await postCry(t, {});
+    vi.advanceTimersByTime(50 * SECOND);
+    expect(await (await postCry(t, {})).json()).toMatchObject({ merged: true });
 
+    expect(await t.query(api.alerts.getAlerts, {})).toHaveLength(0);
+    const history = await t.query(api.alerts.getCryHistory, {});
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ resolved: true, count: 2 });
+  });
+
+  test("crying that carries on alarms again 5 minutes after the caregiver checked", async () => {
+    const t = convexTest(schema, modules);
+    await postCry(t, {});
+    await t.mutation(api.alerts.resolveAllOfType, { type: "cry_detection" });
+    for (let i = 0; i < 10; i++) {
+      expect(await t.query(api.alerts.getAlerts, {})).toHaveLength(0);
+      vi.advanceTimersByTime(30 * SECOND); // the teddy reports ongoing crying every 30 s
+      await postCry(t, {});
+    }
     const open = await t.query(api.alerts.getAlerts, {});
     expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ count: 1, timestamp: START + 10 * SECOND });
+    expect(open[0]).toMatchObject({ count: 1, timestamp: START + 5 * 60 * SECOND });
   });
 
   test("history is newest first and includes checked episodes", async () => {
@@ -171,6 +186,33 @@ describe("fall detection: POST /api/fall-detected", () => {
       freefallDetected: true,
     });
     expect(fall.gyroMagnitude).toBeUndefined();
+  });
+
+  const postFall = (t: ReturnType<typeof convexTest>, accelDeviation: number) =>
+    t.fetch("/api/fall-detected", { method: "POST", body: JSON.stringify({ accelDeviation }) });
+
+  test("one fall that triggers the sensor several times is one alert", async () => {
+    const t = convexTest(schema, modules);
+    // The real pattern seen from the teddy: 5 reports in 35 seconds
+    for (const [gap, accel] of [[0, 1.5], [4, 1.01], [7, 8.87], [21, 24.86], [3, 6.58]]) {
+      vi.advanceTimersByTime(gap * SECOND);
+      await postFall(t, accel);
+    }
+    const open = await t.query(api.alerts.getAlerts, {});
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ count: 5, accelDeviation: 24.86, timestamp: START });
+  });
+
+  test("a second fall a minute after the first was checked alarms again", async () => {
+    const t = convexTest(schema, modules);
+    await postFall(t, 3);
+    await t.mutation(api.alerts.resolveAllOfType, { type: "fall_detection" });
+    vi.advanceTimersByTime(20 * SECOND);
+    await postFall(t, 2);
+    expect(await t.query(api.alerts.getAlerts, {})).toHaveLength(0);
+    vi.advanceTimersByTime(40 * SECOND);
+    await postFall(t, 4);
+    expect(await t.query(api.alerts.getAlerts, {})).toHaveLength(1);
   });
 });
 

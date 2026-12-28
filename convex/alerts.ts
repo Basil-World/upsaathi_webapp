@@ -1,10 +1,7 @@
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { v } from "convex/values";
-
-// A cry detected within this long of the previous one belongs to the same
-// episode: it bumps the existing alert's count instead of creating a new alert.
-const CRY_EPISODE_GAP_MS = 2 * 60 * 1000;
+import { repeatWindowMs } from "./alertRules";
 
 const withoutTests = (alerts: Doc<"alerts">[]) => alerts.filter((a) => !a.test);
 
@@ -45,6 +42,39 @@ export const getFallHistory = query({
   },
 });
 
+type Detection = Pick<Doc<"alerts">, "message" | "confidence" | "accelDeviation" | "gyroMagnitude" | "freefallDetected" | "test">;
+
+const highest = (a?: number, b?: number) => (a === undefined ? b : b === undefined ? a : Math.max(a, b));
+
+// One cry or fall is one alert. A repeat soon after updates the existing alert instead of
+// alarming again, also when the caregiver has just checked it. That quiet time is counted
+// from the moment they checked, so crying or falling that goes on does alarm again.
+async function recordDetection(ctx: MutationCtx, type: "cry_detection" | "fall_detection", detection: Detection) {
+  const now = Date.now();
+  if (!detection.test) {
+    const recent = await ctx.db
+      .query("alerts")
+      .withIndex("by_type", (q) => q.eq("type", type))
+      .order("desc")
+      .take(10);
+    const last = recent.find((a) => !a.test); // test alerts never split an event
+    const quietFrom = last && (last.resolved ? last.resolvedAt : last.lastDetectedAt);
+    if (last && now - (quietFrom ?? last.timestamp) < repeatWindowMs(type)) {
+      await ctx.db.patch(last._id, {
+        count: (last.count ?? 1) + 1,
+        lastDetectedAt: now,
+        confidence: highest(last.confidence, detection.confidence),
+        accelDeviation: highest(last.accelDeviation, detection.accelDeviation),
+        gyroMagnitude: highest(last.gyroMagnitude, detection.gyroMagnitude),
+        freefallDetected: last.freefallDetected || detection.freefallDetected,
+      });
+      return { id: last._id, merged: true };
+    }
+  }
+  const id = await ctx.db.insert("alerts", { type, ...detection, timestamp: now, lastDetectedAt: now, count: 1, resolved: false });
+  return { id, merged: false };
+}
+
 // Called by POST /api/cry-detected.
 export const recordCry = internalMutation({
   args: {
@@ -52,53 +82,19 @@ export const recordCry = internalMutation({
     confidence: v.optional(v.number()),
     test: v.optional(v.boolean()),
   },
-  handler: async (ctx, args) => {
-    const now = Date.now();
-    if (!args.test) {
-      // Newest open real episode; skip /status test alerts so they never split an episode
-      const recentOpen = await ctx.db
-        .query("alerts")
-        .withIndex("by_type_and_resolved", (q) => q.eq("type", "cry_detection").eq("resolved", false))
-        .order("desc")
-        .take(10);
-      const open = recentOpen.find((a) => !a.test);
-      if (open && now - (open.lastDetectedAt ?? open.timestamp) < CRY_EPISODE_GAP_MS) {
-        await ctx.db.patch(open._id, {
-          count: (open.count ?? 1) + 1,
-          lastDetectedAt: now,
-          confidence:
-            args.confidence === undefined ? open.confidence : Math.max(open.confidence ?? 0, args.confidence),
-        });
-        return { id: open._id, merged: true };
-      }
-    }
-    const id = await ctx.db.insert("alerts", {
-      type: "cry_detection",
-      message: args.message,
-      timestamp: now,
-      lastDetectedAt: now,
-      count: 1,
-      confidence: args.confidence,
-      resolved: false,
-      test: args.test,
-    });
-    return { id, merged: false };
-  },
+  handler: async (ctx, args) => await recordDetection(ctx, "cry_detection", args),
 });
 
 // Called by POST /api/fall-detected.
-export const recordAlert = internalMutation({
+export const recordFall = internalMutation({
   args: {
-    type: v.string(),
     message: v.string(),
     accelDeviation: v.optional(v.number()),
     gyroMagnitude: v.optional(v.number()),
     freefallDetected: v.optional(v.boolean()),
     test: v.optional(v.boolean()),
   },
-  handler: async (ctx, args) => {
-    return await ctx.db.insert("alerts", { ...args, timestamp: Date.now(), resolved: false });
-  },
+  handler: async (ctx, args) => await recordDetection(ctx, "fall_detection", args),
 });
 
 export const resolveAlert = mutation({

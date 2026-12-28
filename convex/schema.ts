@@ -32,8 +32,8 @@ export default defineSchema({
     accelDeviation: v.optional(v.number()),
     gyroMagnitude: v.optional(v.number()),
     freefallDetected: v.optional(v.boolean()),
-    // Cry episodes: repeated detections close together update one alert
-    // instead of creating a new one every 30 s.
+    // Repeated detections of one cry or fall update one alert (see alertRules.ts)
+    // instead of creating a new one each time.
     count: v.optional(v.number()), // detections in this episode
     lastDetectedAt: v.optional(v.number()),
     confidence: v.optional(v.number()), // highest model score seen, 0..1

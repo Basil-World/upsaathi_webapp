@@ -5,6 +5,8 @@ import Navigation from "@/components/Navigation";
 import ConvexClientProvider from "@/components/ConvexClientProvider";
 import SplashScreen from "@/components/SplashScreen";
 import SignPhoneWorker from "@/components/SignPhoneWorker";
+import OfflineBar from "@/components/OfflineBar";
+import { Contained } from "@/components/ui";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -12,7 +14,6 @@ export const viewport: Viewport = {
   themeColor: "#06A23B",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export const metadata: Metadata = {
@@ -42,9 +43,10 @@ export default function RootLayout({
       </head>
       <body className={inter.className}>
         <ConvexClientProvider>
-          <SplashScreen />
-          <SignPhoneWorker />
+          <Contained fallback={null}><SplashScreen /></Contained>
+          <Contained fallback={null}><SignPhoneWorker /></Contained>
           <div className="app-container">
+            <OfflineBar />
             <main className="main-content">{children}</main>
             <Navigation />
           </div>

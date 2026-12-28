@@ -1,38 +1,39 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Activity, X } from "lucide-react";
 import { alertRoute, isActiveAlert, useNow } from "@/utils/alertDisplay";
+import { announceOnce, isClosed, readClosedAt, saveClosedAt } from "@/utils/alertMemory";
 
 export default function GlobalAlertIsland() {
   const router = useRouter();
   const pathname = usePathname();
   const alerts = useQuery(api.alerts.getAlerts);
   const now = useNow(15_000);
-  const [dismissedAlertId, setDismissedAlertId] = useState<string | null>(null);
-  const spokenAlertId = useRef<string | null>(null);
+  const resolveAlert = useMutation(api.alerts.resolveAlert);
+  const [closedReminders, setClosedReminders] = useState<string[]>([]);
+  const [closedAt, setClosedAt] = useState(readClosedAt);
 
-  const isHandlingAlert = pathname === "/cry-detection" || pathname === "/fall-detection";
-
-  const activeAlert = alerts && !isHandlingAlert
-    ? alerts.find((a) => a._id !== dismissedAlertId && isActiveAlert(a, now))
-    : undefined;
+  // Skip only the kind this page already shows, so a fall still appears over the cry alarm. Falls come first.
+  const waiting = (alerts ?? []).filter((a) =>
+    alertRoute(a.type) !== pathname && isActiveAlert(a, now) && !closedReminders.includes(a._id) && !isClosed(a, closedAt),
+  );
+  const activeAlert = waiting.find((a) => a.type === "fall_detection") ?? waiting.find((a) => a.type !== "reminder") ?? waiting[0];
 
   // Speak once per new alert (a cry episode keeps the same id while it repeats)
   useEffect(() => {
-    if (!activeAlert || spokenAlertId.current === activeAlert._id) return;
-    spokenAlertId.current = activeAlert._id;
-    if ("speechSynthesis" in window) {
-      const message = activeAlert.type === "fall_detection"
+    if (!activeAlert) return;
+    announceOnce(
+      activeAlert._id,
+      activeAlert.type === "fall_detection"
         ? "Fall detected. Fall detected."
         : activeAlert.type === "reminder"
           ? activeAlert.message
-          : "Cry detected. Cry detected.";
-      window.speechSynthesis.speak(new SpeechSynthesisUtterance(message));
-    }
+          : "Cry detected. Cry detected.",
+    );
   }, [activeAlert]);
 
   if (!activeAlert) return null;
@@ -78,7 +79,15 @@ export default function GlobalAlertIsland() {
       <div 
         onClick={(e) => {
           e.stopPropagation();
-          setDismissedAlertId(activeAlert._id);
+          if (activeAlert.type === "reminder") {
+            setClosedReminders((ids) => [...ids, activeAlert._id]);
+            void resolveAlert({ id: activeAlert._id }); // a closed reminder is done
+          } else {
+            // Stays quiet for repeats of this event, and stays listed until someone has checked
+            const next = { ...closedAt, [activeAlert.type]: Date.now() };
+            setClosedAt(next);
+            saveClosedAt(next);
+          }
         }}
         style={{
           padding: "4px",

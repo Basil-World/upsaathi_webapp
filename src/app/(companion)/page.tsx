@@ -9,7 +9,7 @@ import { api } from "../../../convex/_generated/api";
 import { formatWhen, isActiveAlert, useNow } from "@/utils/alertDisplay";
 import { locationStatus } from "@/utils/locationDisplay";
 import { findTeddy, teddyStatus } from "@/utils/teddyStatus";
-import { BrandWave, cardStyle, colors } from "@/components/ui";
+import { BrandWave, Contained, cardStyle, colors } from "@/components/ui";
 
 const ONLINE_MS = 30_000;
 
@@ -69,6 +69,10 @@ function ComingSoonCard({ title, text, icon }: { title: string; text: string; ic
   );
 }
 
+function LocationText({ now }: { now: number }) {
+  return locationStatus(useQuery(api.location.getLatest), now).text;
+}
+
 export default function Home() {
   const now = useNow(10_000);
   const [showSoon, setShowSoon] = useState(false);
@@ -76,7 +80,6 @@ export default function Home() {
   const reminders = useQuery(api.reminders.getReminders, {});
   const captures = useQuery(api.signCamera.recentCaptures);
   const system = useQuery(api.health.getSystemStatus);
-  const location = useQuery(api.location.getLatest);
 
   const activeCry = alerts?.find((a) => a.type === "cry_detection" && isActiveAlert(a, now));
   const activeFall = alerts?.find((a) => a.type === "fall_detection" && isActiveAlert(a, now));
@@ -154,7 +157,7 @@ export default function Home() {
           </div>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700 }}>Teddy location</div>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{locationStatus(location, now).text}</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}><Contained fallback="Not available right now"><LocationText now={now} /></Contained></div>
           </div>
           <ChevronRight size={20} color={colors.muted} />
         </Link>

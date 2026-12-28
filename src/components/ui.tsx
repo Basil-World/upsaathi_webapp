@@ -141,3 +141,17 @@ export function BrandWave() {
     </div>
   );
 }
+
+/** Keeps a failure in one part of a page (e.g. GPS) from taking down the rest, like the alarms. */
+export class Contained extends React.Component<{ fallback: React.ReactNode; children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error(error);
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}

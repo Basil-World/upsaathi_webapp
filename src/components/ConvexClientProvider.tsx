@@ -3,6 +3,7 @@
 import { ReactNode } from "react";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import GlobalAlertIsland from "./GlobalAlertIsland";
+import { Contained } from "./ui";
 
 const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
 // Without the URL (e.g. the variable isn't set for this Vercel environment) the
@@ -26,7 +27,7 @@ export default function ConvexClientProvider({ children }: { children: ReactNode
   return (
     <ConvexProvider client={convex}>
       {children}
-      <GlobalAlertIsland />
+      <Contained fallback={null}><GlobalAlertIsland /></Contained>
     </ConvexProvider>
   );
 }
