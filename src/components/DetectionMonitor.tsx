@@ -12,7 +12,8 @@ import { announceOnce } from "@/utils/alertMemory";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { telHref } from "@/utils/emergencyContact";
 import { teddyStatus } from "@/utils/teddyStatus";
-import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
+import { NotificationsHint } from "@/components/PhoneNotifications";
+import { Contained, EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
 
 type HistoryQuery = FunctionReference<"query", "public", Record<string, never>, Doc<"alerts">[]>;
 
@@ -92,7 +93,7 @@ export function DetectionMonitor(props: {
           <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success", { full: true }), padding: "18px", opacity: resolving ? 0.6 : 1 }}>
             <CheckCircle2 size={22} /> {resolving ? "Clearing…" : props.checkedLabel}
           </button>
-          <Link href={contact ? telHref(contact.phone) : "/devices#contact"} style={{ ...buttonStyle("danger", { full: true }), padding: "18px" }}>
+          <Link href={contact ? telHref(contact.phone) : "/profile#contact"} style={{ ...buttonStyle("danger", { full: true }), padding: "18px" }}>
             {contact ? <Phone size={22} /> : <UserPlus size={22} />} {contactLabel}
           </Link>
         </div>
@@ -138,8 +139,9 @@ export function DetectionMonitor(props: {
         </div>
       )}
 
+      <Contained fallback={null}><NotificationsHint /></Contained>
       {!contact && (
-        <Link href="/devices#contact" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", backgroundColor: colors.warningSoft, color: "#92400E", fontSize: "0.9rem" }}>
+        <Link href="/profile#contact" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", backgroundColor: colors.warningSoft, color: "#92400E", fontSize: "0.9rem" }}>
           <UserPlus size={20} /> Add an emergency contact so you can call them from an alert.
         </Link>
       )}

@@ -36,7 +36,8 @@ export default function GlobalAlertIsland() {
     );
   }, [activeAlert]);
 
-  if (!activeAlert) return null;
+  // Home shows cries and falls itself, at the top of the page
+  if (!activeAlert || (pathname === "/" && activeAlert.type !== "reminder")) return null;
 
   return (
     <div 

@@ -144,6 +144,14 @@ export default defineSchema({
     firmware: v.optional(v.string()),
     uptimeMs: v.optional(v.number()),
   }).index("by_deviceId", ["deviceId"]),
+  // One row for each hour the teddy was connected (reports.ts)
+  teddy_online_hours: defineTable({
+    deviceId: v.string(),
+    hour: v.number(), // start of the hour, ms
+  }).index("by_deviceId_and_hour", ["deviceId", "hour"]),
+  // One row: the child the app is about. There is no login yet, so anyone with the app's
+  // link can read it: keep it to a name and an age.
+  child_profile: defineTable({ name: v.string(), age: v.optional(v.number()) }),
   // Latest GPS position per teddy (POST /api/location); no history is kept
   device_locations: defineTable({
     deviceId: v.string(), // e.g., 'teddy-esp32'
@@ -162,6 +170,16 @@ export default defineSchema({
   })
     .index("by_deviceId", ["deviceId"])
     .index("by_lastSeen", ["lastSeen"]),
+  // Phones that get a notification for cries and falls (push.ts)
+  push_subscriptions: defineTable({
+    endpoint: v.string(), // the phone's address at its browser's push service
+    p256dh: v.string(), // the phone's keys: messages are encrypted for that phone only
+    auth: v.string(),
+    createdAt: v.number(),
+  }).index("by_endpoint", ["endpoint"]),
+  // One row: the keys this backend signs notifications with. Never returned to the app.
+  // Deleting it turns notifications off on every phone until each reopens the app.
+  push_keys: defineTable({ publicKey: v.string(), privateKey: v.string() }),
   users: defineTable({
     name: v.string(),
     email: v.string(),
