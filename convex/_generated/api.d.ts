@@ -14,6 +14,7 @@ import type * as deviceBundle from "../deviceBundle.js";
 import type * as health from "../health.js";
 import type * as heartbeats from "../heartbeats.js";
 import type * as http from "../http.js";
+import type * as location from "../location.js";
 import type * as reminders from "../reminders.js";
 import type * as signCamera from "../signCamera.js";
 import type * as signCameraNode from "../signCameraNode.js";
@@ -35,6 +36,7 @@ declare const fullApi: ApiFromModules<{
   health: typeof health;
   heartbeats: typeof heartbeats;
   http: typeof http;
+  location: typeof location;
   reminders: typeof reminders;
   signCamera: typeof signCamera;
   signCameraNode: typeof signCameraNode;

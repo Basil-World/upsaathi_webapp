@@ -71,6 +71,48 @@ http.route({
   }),
 });
 
+// Teddy GPS: POST {"lat": 12.97, "lng": 77.59, "accuracy"?: metres, "speed"?: km/h,
+// "satellites"?: n, "deviceId"?: string}, or {"fix": false} while there is no satellite fix.
+// The body is not logged: it is a child's location.
+http.route({
+  path: "/api/location",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const json = (body: unknown, status: number) =>
+      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = await request.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return json({ success: false, error: "body must be a JSON object" }, 400);
+    }
+    const positive = (value: unknown) =>
+      typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+    const deviceId =
+      (typeof body.deviceId === "string" && body.deviceId.trim().slice(0, 64)) || "teddy-esp32";
+    const satellites = positive(body.satellites);
+
+    const { lat, lng } = body;
+    // GPS modules report 0,0 before their first fix
+    if (body.fix === false || (lat === 0 && lng === 0)) {
+      await ctx.runMutation(internal.location.recordLocation, { deviceId, satellites });
+      return json({ success: true, fix: false }, 200);
+    }
+    if (typeof lat !== "number" || typeof lng !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) {
+      return json({ success: false, error: "lat (-90..90) and lng (-180..180) must be numbers, or send fix: false" }, 400);
+    }
+    await ctx.runMutation(internal.location.recordLocation, {
+      deviceId,
+      satellites,
+      position: { lat, lng, accuracyM: positive(body.accuracy), speedKmh: positive(body.speed) },
+    });
+    return json({ success: true, fix: true }, 200);
+  }),
+});
+
 // ESP32-CAM: one JPEG per request, raw body, Content-Type: image/jpeg.
 // Headers: x-device-id (required), x-sequence-id (sequence_id from the trigger),
 // x-frame-index (1..N), x-frame-count (N), x-upload-token (if CAMERA_UPLOAD_TOKEN is set).

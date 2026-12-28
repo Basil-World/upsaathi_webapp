@@ -139,6 +139,24 @@ export default defineSchema({
     firmware: v.optional(v.string()),
     uptimeMs: v.optional(v.number()),
   }).index("by_deviceId", ["deviceId"]),
+  // Latest GPS position per teddy (POST /api/location); no history is kept
+  device_locations: defineTable({
+    deviceId: v.string(), // e.g., 'teddy-esp32'
+    lastSeen: v.number(), // last report, with or without a satellite fix
+    hasFix: v.boolean(), // did the last report have a position
+    satellites: v.optional(v.number()),
+    fixAt: v.optional(v.number()), // when `position` was reported
+    position: v.optional(
+      v.object({
+        lat: v.number(),
+        lng: v.number(),
+        accuracyM: v.optional(v.number()),
+        speedKmh: v.optional(v.number()),
+      }),
+    ),
+  })
+    .index("by_deviceId", ["deviceId"])
+    .index("by_lastSeen", ["lastSeen"]),
   users: defineTable({
     name: v.string(),
     email: v.string(),
