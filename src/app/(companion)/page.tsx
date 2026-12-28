@@ -4,9 +4,10 @@ import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "convex/react";
-import { AlertTriangle, Bell, BookOpen, ChevronDown, ChevronRight, Cpu, Gamepad2, Hand, Radio } from "lucide-react";
+import { AlertTriangle, Bell, BookOpen, ChevronDown, ChevronRight, Cpu, Gamepad2, Hand, MapPin, Radio } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { formatWhen, isActiveAlert, useNow } from "@/utils/alertDisplay";
+import { locationStatus } from "@/utils/locationDisplay";
 import { findTeddy, teddyStatus } from "@/utils/teddyStatus";
 import { BrandWave, cardStyle, colors } from "@/components/ui";
 
@@ -75,6 +76,7 @@ export default function Home() {
   const reminders = useQuery(api.reminders.getReminders, {});
   const captures = useQuery(api.signCamera.recentCaptures);
   const system = useQuery(api.health.getSystemStatus);
+  const location = useQuery(api.location.getLatest);
 
   const activeCry = alerts?.find((a) => a.type === "cry_detection" && isActiveAlert(a, now));
   const activeFall = alerts?.find((a) => a.type === "fall_detection" && isActiveAlert(a, now));
@@ -145,6 +147,17 @@ export default function Home() {
             status={lastReading?.sign ? `Last: “${lastReading.sign}”` : "Read a sign with the teddy camera"}
           />
         </div>
+
+        <Link href="/location" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", color: "inherit" }}>
+          <div style={{ width: "44px", height: "44px", borderRadius: "12px", backgroundColor: colors.primarySoft, color: colors.primary, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            <MapPin size={22} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700 }}>Teddy location</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{locationStatus(location, now).text}</div>
+          </div>
+          <ChevronRight size={20} color={colors.muted} />
+        </Link>
 
         <Link href="/devices" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", color: "inherit" }}>
           <div style={{ width: "44px", height: "44px", borderRadius: "12px", backgroundColor: allOn ? colors.successSoft : colors.warningSoft, color: allOn ? colors.success : "#B45309", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>

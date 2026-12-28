@@ -2,10 +2,11 @@
 
 import React, { useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { AlertTriangle, Camera, Hand, Phone, Radio, Volume2 } from "lucide-react";
+import { AlertTriangle, Camera, Hand, MapPin, Phone, Radio, Volume2 } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { formatAgo, formatWhen, useNow } from "@/utils/alertDisplay";
+import { locationStatus } from "@/utils/locationDisplay";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { saveEmergencyContact } from "@/utils/emergencyContact";
 import { TEDDY_ONLINE_MS, findTeddy } from "@/utils/teddyStatus";
@@ -68,6 +69,7 @@ export default function DevicesPage() {
   const captures = useQuery(api.signCamera.recentCaptures);
   const cryHistory = useQuery(api.alerts.getCryHistory);
   const fallHistory = useQuery(api.alerts.getFallHistory);
+  const gps = locationStatus(useQuery(api.location.getLatest), now);
 
   const sendTestSound = useMutation(api.health.sendTestSound);
   const requestCapture = useMutation(api.signCamera.requestCapture);
@@ -234,6 +236,8 @@ export default function DevicesPage() {
           onTest={() => void sensorTest("fall")}
           result={results.fall ?? null}
         />
+
+        <Row icon={<MapPin size={22} />} name="GPS" state={gps.state} status={gps.text} />
 
         <Row
           icon={<Hand size={22} />}
