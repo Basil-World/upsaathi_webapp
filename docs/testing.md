@@ -22,6 +22,9 @@ Time is faked, so the tests are deterministic.
 
 The GitHub Action runs `npm test` before every deploy, so a failing test blocks the deploy.
 
+`.github/workflows/ci.yml` runs the linter, type checks, these tests, a production build and the Python sign
+recognizer tests on every pull request and on `main`. It uses no secrets and deploys nothing.
+
 ## Live smoke test: `npm run test:cry:live`
 
 Talks to the real dev deployment (`intent-schnauzer-31`):

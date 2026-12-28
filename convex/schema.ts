@@ -60,7 +60,10 @@ export default defineSchema({
     // Written by an older app build that was deployed here; kept so those rows still validate
     deviceId: v.optional(v.string()),
     messageId: v.optional(v.string()),
-  }).index("by_status", ["status"]),
+    filesDeletedAt: v.optional(v.number()), // set by cleanup.ts once the stored files are gone
+  })
+    .index("by_status", ["status"])
+    .index("by_filesDeletedAt", ["filesDeletedAt"]),
   // ESP32-CAM sign reading: one row per photo sequence.
   // triggering -> waiting_photos -> collecting -> recognizing -> done | failed
   sign_captures: defineTable({
@@ -103,9 +106,11 @@ export default defineSchema({
     phoneClaimedBy: v.optional(v.string()), // random id of the phone's browser tab
     phoneError: v.optional(v.string()), // why the phone gave up (the service then takes over)
     engine: v.optional(v.string()), // 'phone' or 'service': what read the photos
+    filesDeletedAt: v.optional(v.number()), // set by cleanup.ts once the stored files are gone
   })
     .index("by_createdAt", ["createdAt"])
-    .index("by_deviceId_and_createdAt", ["deviceId", "createdAt"]),
+    .index("by_deviceId_and_createdAt", ["deviceId", "createdAt"])
+    .index("by_filesDeletedAt", ["filesDeletedAt"]),
   // Signs the teddy can recognise. Each has examples (sign_samples) taught from the
   // teddy camera or a phone; recognition compares photos with all examples.
   sign_classes: defineTable({
