@@ -36,6 +36,8 @@ This is the **development** deployment. We'll give you a different URL for produ
 
 ## 3. API contract
 
+Send the header `x-teddy-key` with every request to our server once we give you this teddy's key (`TEDDY_KEY` in `secrets.h`). Never send it when downloading `audio_url`. A wrong key is answered with `401`. See [teddies-and-login.md](teddies-and-login.md).
+
 ### 3.1 `GET /api/hardware-sync`: check for something to play
 
 Call this **every 10 seconds** while powered on. Every call also counts as the teddy's heartbeat ("online" on our `/status` dashboard).

@@ -1,6 +1,9 @@
 import { action, query, mutation, internalMutation } from "./_generated/server";
 import { queueSpeech } from "./speaker";
 import { upsertHeartbeat } from "./heartbeats";
+import { internal } from "./_generated/api";
+import { getOwn, requireScope, vScope } from "./access";
+import { SPEAKER_TEST } from "./phrases";
 import { TEDDY_DEVICE_ID } from "./teddyId";
 import { notifyPhones } from "./push";
 import { v } from "convex/values";
@@ -15,12 +18,13 @@ export const ping = query({
 export const getSystemStatus = query({
   args: {},
   handler: async (ctx) => {
-    const devices = await ctx.db.query("device_heartbeats").take(20);
+    const scope = await requireScope(ctx);
+    const devices = await ctx.db.query("device_heartbeats").withIndex("by_teddy_and_deviceId", (q) => q.eq("teddy", scope)).take(20);
 
     // Commands still being generated or waiting for the teddy to fetch them
     const pending = [
-      ...(await ctx.db.query("hardware_commands").withIndex("by_status", (q) => q.eq("status", "generating")).take(50)),
-      ...(await ctx.db.query("hardware_commands").withIndex("by_status", (q) => q.eq("status", "pending")).take(50)),
+      ...(await ctx.db.query("hardware_commands").withIndex("by_teddy_and_status", (q) => q.eq("teddy", scope).eq("status", "generating")).take(50)),
+      ...(await ctx.db.query("hardware_commands").withIndex("by_teddy_and_status", (q) => q.eq("teddy", scope).eq("status", "pending")).take(50)),
     ];
     const oldestPending = pending.reduce<number | null>(
       (oldest, c) => (oldest === null || c.timestamp < oldest ? c.timestamp : oldest),
@@ -28,10 +32,10 @@ export const getSystemStatus = query({
     );
 
     const unresolvedAlerts = (
-      await ctx.db.query("alerts").withIndex("by_resolved", (q) => q.eq("resolved", false)).take(100)
+      await ctx.db.query("alerts").withIndex("by_teddy_and_resolved", (q) => q.eq("teddy", scope).eq("resolved", false)).take(100)
     ).filter((a) => !a.test);
 
-    const latestAlert = await ctx.db.query("alerts").order("desc").first();
+    const latestAlert = await ctx.db.query("alerts").withIndex("by_teddy", (q) => q.eq("teddy", scope)).order("desc").first();
 
     return {
       devices,
@@ -58,14 +62,17 @@ export const OFFLINE_AFTER_MS = 10 * 60 * 1000;
 export const checkTeddy = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const teddy = await ctx.db
-      .query("device_heartbeats")
-      .withIndex("by_deviceId", (q) => q.eq("deviceId", TEDDY_DEVICE_ID))
-      .unique();
     const now = Date.now();
-    if (!teddy || teddy.offlineNotifiedAt !== undefined || now - teddy.lastSeen < OFFLINE_AFTER_MS) return;
-    await ctx.db.patch(teddy._id, { offlineNotifiedAt: now });
-    await notifyPhones(ctx, "teddy_offline", teddy.lastSeen);
+    const quiet = await ctx.db
+      .query("device_heartbeats")
+      .withIndex("by_deviceId_and_offlineNotifiedAt_and_lastSeen", (q) =>
+        q.eq("deviceId", TEDDY_DEVICE_ID).eq("offlineNotifiedAt", undefined).lte("lastSeen", now - OFFLINE_AFTER_MS),
+      )
+      .take(200);
+    for (const teddy of quiet) {
+      await ctx.db.patch(teddy._id, { offlineNotifiedAt: now });
+      await notifyPhones(ctx, teddy.teddy, "teddy_offline", teddy.lastSeen);
+    }
   },
 });
 
@@ -75,13 +82,14 @@ const TEST_SOUNDS_MS = 10 * 60 * 1000;
 export const sendTestSound = mutation({
   args: { payload: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    const scope = await requireScope(ctx);
     const since = Date.now() - TEST_SOUNDS_MS;
-    const recent = await ctx.db.query("hardware_commands").order("desc").take(50);
+    const recent = await ctx.db.query("hardware_commands").withIndex("by_teddy", (q) => q.eq("teddy", scope)).order("desc").take(50);
     if (recent.filter((c) => c.test && c.timestamp > since).length >= MAX_TEST_SOUNDS) {
       throw new Error("Too many test sounds. Try again in a few minutes.");
     }
-    return await queueSpeech(ctx, {
-      text: args.payload?.trim() || "Hello! This is a Upsaathi speaker test.",
+    return await queueSpeech(ctx, scope, {
+      text: args.payload?.trim() || SPEAKER_TEST,
       test: true,
     });
   },
@@ -90,7 +98,7 @@ export const sendTestSound = mutation({
 export const getCommand = query({
   args: { id: v.id("hardware_commands") },
   handler: async (ctx, args) => {
-    const command = await ctx.db.get(args.id);
+    const command = await getOwn(ctx, await requireScope(ctx), args.id);
     if (!command) return null;
     return {
       status: command.status,
@@ -108,9 +116,10 @@ export const getCommand = query({
 export const cancelPendingTestCommands = mutation({
   args: {},
   handler: async (ctx) => {
+    const scope = await requireScope(ctx);
     const pending = [
-      ...(await ctx.db.query("hardware_commands").withIndex("by_status", (q) => q.eq("status", "generating")).take(50)),
-      ...(await ctx.db.query("hardware_commands").withIndex("by_status", (q) => q.eq("status", "pending")).take(50)),
+      ...(await ctx.db.query("hardware_commands").withIndex("by_teddy_and_status", (q) => q.eq("teddy", scope).eq("status", "generating")).take(50)),
+      ...(await ctx.db.query("hardware_commands").withIndex("by_teddy_and_status", (q) => q.eq("teddy", scope).eq("status", "pending")).take(50)),
     ].filter((c) => c.test);
     for (const command of pending) {
       await ctx.db.delete(command._id);
@@ -121,6 +130,7 @@ export const cancelPendingTestCommands = mutation({
 
 export const recordHeartbeat = internalMutation({
   args: {
+    teddy: vScope,
     deviceId: v.string(),
     source: v.string(),
     rssi: v.optional(v.number()),
@@ -133,12 +143,11 @@ export const recordHeartbeat = internalMutation({
 });
 
 export const ackCommand = internalMutation({
-  args: { id: v.string() },
+  args: { teddy: vScope, id: v.string() },
   handler: async (ctx, args) => {
     const id = ctx.db.normalizeId("hardware_commands", args.id);
     if (!id) return false;
-    const command = await ctx.db.get(id);
-    if (!command) return false;
+    if (!(await getOwn(ctx, args.teddy, id))) return false;
     await ctx.db.patch(id, { ackedAt: Date.now() });
     return true;
   },
@@ -149,7 +158,8 @@ export const ackCommand = internalMutation({
 // from the app. Runs server-side so the browser's CORS rules don't apply.
 export const testSensorEndpoint = action({
   args: { kind: v.union(v.literal("cry"), v.literal("fall")) },
-  handler: async (_ctx, args): Promise<{ ok: boolean; detail: string }> => {
+  handler: async (ctx, args): Promise<{ ok: boolean; detail: string }> => {
+    await ctx.runQuery(internal.access.check, {});
     const site = process.env.CONVEX_SITE_URL;
     if (!site) return { ok: false, detail: "CONVEX_SITE_URL is not available" };
     const started = Date.now();

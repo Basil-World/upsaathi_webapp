@@ -18,7 +18,8 @@
     "forceConsistentCasingInFileNames": true,
     "module": "ESNext",
     "isolatedModules": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true /* for the test helpers of @convex-dev/auth */
   },
   "include": ["./**/*"],
   "exclude": ["./_generated"]

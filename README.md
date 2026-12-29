@@ -71,6 +71,8 @@ Set them with `npx convex env set NAME value` (never commit them):
 | `GOOGLE_TTS_API_KEY` (and optional `GOOGLE_TTS_LANGUAGE`, `GOOGLE_TTS_VOICE`) | Speech for reminders, signs and board voice clips |
 | `SIGN_SERVICE_URL`, `SIGN_SERVICE_TOKEN` | Python sign recognizer fallback |
 | `CAMERA_UPLOAD_TOKEN` | Optional: required header for the camera and board endpoints |
+| `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET` | Sign in with Google. Needed to deploy; any text works for local work |
+| `LOGIN_REQUIRED`, `TEDDY_KEY_REQUIRED` | Set to `true` to switch on, see [teddies and login](docs/teddies-and-login.md) |
 
 ## Tests
 

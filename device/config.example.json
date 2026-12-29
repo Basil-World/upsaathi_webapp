@@ -6,6 +6,7 @@
   "base_url": "https://intent-schnauzer-31.convex.site",
   "device_id": "teddy-001",
   "upload_token": "",
+  "teddy_key": "",
   "camera": 0,
   "width": 640,
   "height": 480,

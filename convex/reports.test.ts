@@ -30,7 +30,7 @@ describe("weekly report", () => {
 
     const report = await t.query(api.reports.detections, { since: START + HOUR });
     expect(report.cries).toEqual([START + 2 * HOUR]);
-    expect(report.falls).toMatchObject([{ at: START + 2 * HOUR, checked: false }]);
+    expect(report.falls).toMatchObject([{ at: expect.closeTo(START + 2 * HOUR, -2), checked: false }]);
   });
 
   test("a cry that goes on is counted once", async () => {

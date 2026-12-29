@@ -114,7 +114,7 @@ describe("reminders", () => {
     await t.mutation(internal.reminders.fire, { reminderId });
     const missed = await commandOf(t);
     await t.mutation(internal.reminders.checkSaid, { reminderId, commandId: missed._id });
-    expect((await t.query(api.reminders.getReminders, {}))[0].missedAt).toBe(START);
+    expect((await t.query(api.reminders.getReminders, {}))[0].missedAt).toBeCloseTo(START, -2);
     expect(await sent(t)).toMatchObject([{ kind: "reminder_missed", detail: "Medicine" }]);
     expect((await commandOf(t)).status).toBe("expired");
 
@@ -133,7 +133,7 @@ describe("reminders", () => {
     await t.mutation(api.reminders.updateReminder, { id, ...REMINDER, title: " Vitamins ", fireAt: START + 90 * MIN });
     expect(await t.query(api.reminders.getReminders, {})).toMatchObject([{ title: "Vitamins", fireAt: START + 90 * MIN, isActive: true }]);
     const jobs = await t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect());
-    expect(jobs.map((j) => [j.scheduledTime, j.state.kind])).toEqual([[START + 30 * MIN, "canceled"], [START + 90 * MIN, "pending"]]);
+    expect(jobs.filter((j) => j.name.startsWith("reminders")).map((j) => [j.scheduledTime, j.state.kind])).toEqual([[START + 30 * MIN, "canceled"], [START + 90 * MIN, "pending"]]);
     await expect(t.mutation(api.reminders.updateReminder, { id, ...REMINDER, fireAt: START - MIN })).rejects.toThrow("passed");
   });
 

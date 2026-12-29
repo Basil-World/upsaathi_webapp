@@ -5,6 +5,9 @@ import type { Id } from "./_generated/dataModel";
 import { isMedicine } from "./alertRules";
 import { notifyPhones } from "./push";
 import { MAX_PENDING_AGE_MS, queueSpeech } from "./speaker";
+import { getOwn, requireScope } from "./access";
+import { voiceKey } from "./clips";
+import { reminderText } from "./speech";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_TITLE = 100;
@@ -13,7 +16,8 @@ export const MAX_ACTIVE = 100;
 export const getReminders = query({
   args: { type: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const reminders = await ctx.db.query("reminders").order("desc").take(200);
+    const scope = await requireScope(ctx);
+    const reminders = await ctx.db.query("reminders").withIndex("by_teddy", (q) => q.eq("teddy", scope)).order("desc").take(200);
     return args.type ? reminders.filter((r) => r.type === args.type) : reminders;
   },
 });
@@ -46,15 +50,17 @@ function checked<T extends { title: string; fireAt: number; repeatDaily?: boolea
 async function schedule(ctx: MutationCtx, reminderId: Id<"reminders">, fireAt: number) {
   const scheduledJobId = await ctx.scheduler.runAt(fireAt, internal.reminders.fire, { reminderId });
   await ctx.db.patch(reminderId, { scheduledJobId });
+  await ctx.scheduler.runAfter(0, internal.speech.prepareReminder, { reminderId });
 }
 
 export const addReminder = mutation({
   args: reminderFields,
   handler: async (ctx, args) => {
+    const scope = await requireScope(ctx);
     const fields = checked(args);
-    const active = await ctx.db.query("reminders").withIndex("by_isActive", (q) => q.eq("isActive", true)).take(MAX_ACTIVE);
+    const active = await ctx.db.query("reminders").withIndex("by_teddy_and_isActive", (q) => q.eq("teddy", scope).eq("isActive", true)).take(MAX_ACTIVE);
     if (active.length >= MAX_ACTIVE) throw new Error(`There are already ${MAX_ACTIVE} reminders. Delete some first.`);
-    const reminderId = await ctx.db.insert("reminders", { ...fields, isActive: true });
+    const reminderId = await ctx.db.insert("reminders", { teddy: scope, ...fields, isActive: true });
     await schedule(ctx, reminderId, fields.fireAt);
     return reminderId;
   },
@@ -64,7 +70,7 @@ export const addReminder = mutation({
 export const updateReminder = mutation({
   args: { id: v.id("reminders"), ...reminderFields },
   handler: async (ctx, { id, ...args }) => {
-    const reminder = await ctx.db.get(id);
+    const reminder = await getOwn(ctx, await requireScope(ctx), id);
     if (!reminder) throw new Error("That reminder no longer exists");
     const fields = checked(args);
     if (reminder.scheduledJobId) await ctx.scheduler.cancel(reminder.scheduledJobId);
@@ -76,9 +82,10 @@ export const updateReminder = mutation({
 export const deleteReminder = mutation({
   args: { id: v.id("reminders") },
   handler: async (ctx, args) => {
-    const reminder = await ctx.db.get(args.id);
+    const reminder = await getOwn(ctx, await requireScope(ctx), args.id);
     if (!reminder) return;
     if (reminder.scheduledJobId) await ctx.scheduler.cancel(reminder.scheduledJobId);
+    if (reminder.clip) await ctx.scheduler.runAfter(MAX_PENDING_AGE_MS, internal.speech.deleteFile, { storageId: reminder.clip.storageId });
     await ctx.db.delete(args.id);
   },
 });
@@ -90,15 +97,20 @@ export const fire = internalMutation({
     const reminder = await ctx.db.get(args.reminderId);
     if (!reminder || !reminder.isActive || reminder.fireAt === undefined) return;
 
-    const message = `It is ${reminder.time}, time for ${reminder.title}`;
+    const message = reminderText(reminder);
     await ctx.db.insert("alerts", {
+      teddy: reminder.teddy,
       type: "reminder",
       message,
       timestamp: Date.now(),
       resolved: false,
       medicine: isMedicine(reminder) ? reminder.title : undefined,
     });
-    const commandId = await queueSpeech(ctx, { text: message, reminderId: reminder._id });
+    const commandId = await queueSpeech(ctx, reminder.teddy, {
+      text: message,
+      reminderId: reminder._id,
+      ready: reminder.clip?.text === message && reminder.clip.voice === voiceKey() ? reminder.clip.storageId : undefined,
+    });
     await ctx.scheduler.runAfter(MAX_PENDING_AGE_MS, internal.reminders.checkSaid, { reminderId: reminder._id, commandId });
 
     if (reminder.repeatDaily) {
@@ -127,6 +139,6 @@ export const checkSaid = internalMutation({
       await ctx.db.patch(command._id, { status: "expired", error: "Teddy did not check in within 15 minutes" });
     }
     await ctx.db.patch(reminder._id, { missedAt: command.timestamp });
-    await notifyPhones(ctx, "reminder_missed", command.timestamp, reminder.title);
+    await notifyPhones(ctx, reminder.teddy, "reminder_missed", command.timestamp, reminder.title);
   },
 });

@@ -7,6 +7,7 @@ import { api } from "../../convex/_generated/api";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { usePhoneNotifications } from "@/hooks/usePhoneNotifications";
 import { phoneSetting } from "@/utils/phoneSetting";
+import { useDemo } from "@/demo/demoMode";
 import { BigButton, Penguin } from "@/components/play/kit";
 import { cardStyle, colors } from "@/components/ui";
 
@@ -18,7 +19,8 @@ export function SetupGuide() {
   const contact = useEmergencyContact();
   const { status } = usePhoneNotifications();
   const isHidden = hidden.useValue();
-  if (isHidden || child === undefined || status === "checking") return null;
+  const demo = useDemo();
+  if (demo || isHidden || child === undefined || status === "checking") return null;
 
   const steps = [
     { name: "Add your child", href: "/welcome", done: child !== null },

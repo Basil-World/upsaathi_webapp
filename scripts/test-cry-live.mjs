@@ -33,10 +33,13 @@ console.log(`Cry detection live test against ${SITE}\n`);
 const health = await fetch(`${SITE}/api/health`).then((r) => r.json()).catch((e) => ({ error: e.message }));
 check(health.ok === true, "backend /api/health responds", JSON.stringify(health));
 
+// With login on, only a family can read its data, so all this script can check is that a cry is accepted
+const locked = await convex("query", "account:me").then((me) => me.loginRequired, () => false);
+
 // 2. Teddy status (informational)
-const status = await convex("query", "health:getSystemStatus");
+const status = locked ? { devices: [] } : await convex("query", "health:getSystemStatus");
 const teddy = status.devices.find((d) => d.deviceId === "teddy-esp32");
-console.log(
+if (!locked) console.log(
   teddy
     ? `  ℹ teddy last seen ${ago(teddy.lastSeen)}, fw ${teddy.firmware ?? "?"}, RSSI ${teddy.rssi ?? "?"} dBm`
     : "  ℹ teddy-esp32 has never checked in",
@@ -51,6 +54,12 @@ const post = await fetch(`${SITE}/api/cry-detected`, {
 });
 const posted = await post.json();
 check(post.status === 200 && posted.success === true, `POST /api/cry-detected accepted (${REAL ? "REAL" : "test"} cry)`, JSON.stringify(posted));
+
+if (locked) {
+  console.log("  ℹ login is on: sign in to the app to see the result");
+  console.log(failures ? `\n${failures} check(s) FAILED` : "\nAll checks passed");
+  process.exit(failures ? 1 : 0);
+}
 
 // 4. It reached the database
 const latest = (await convex("query", "health:getSystemStatus")).latestAlert;

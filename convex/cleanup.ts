@@ -4,8 +4,8 @@ import { v } from "convex/values";
 
 // Camera photos and one-off speech files are only needed for a few minutes, so they are
 // deleted after a day. The rows stay (sign history, spoken text), and so do taught
-// examples: those are hand points in sign_samples, not photos. device_audio clips are
-// reused by the board and never touched.
+// examples: those are hand points in sign_samples, not photos. device_audio and
+// family_audio clips are used again and never touched.
 export const FILE_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const BATCH = 25;
 

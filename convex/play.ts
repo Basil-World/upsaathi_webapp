@@ -1,5 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { requireScope } from "./access";
 
 const MAX_RECORDS = 1500;
 export const MAX_SAVED = 300; // in 10 minutes, far more than a child can play
@@ -15,13 +16,14 @@ export const record = mutation({
     easier: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    const scope = await requireScope(ctx);
     if (!args.item || args.item.length > 60) throw new Error("Unknown item");
     const recent = await ctx.db
       .query("play_records")
-      .withIndex("by_creation_time", (q) => q.gt("_creationTime", Date.now() - 10 * 60 * 1000))
+      .withIndex("by_teddy", (q) => q.eq("teddy", scope).gt("_creationTime", Date.now() - 10 * 60 * 1000))
       .take(MAX_SAVED);
     if (recent.length >= MAX_SAVED) throw new Error("Too many results at once. Try again in a few minutes.");
-    await ctx.db.insert("play_records", args);
+    await ctx.db.insert("play_records", { teddy: scope, ...args });
   },
 });
 
@@ -29,11 +31,12 @@ export const record = mutation({
 export const recent = query({
   args: { since: v.number() },
   handler: async (ctx, { since }) => {
+    const scope = await requireScope(ctx);
     const rows = await ctx.db
       .query("play_records")
-      .withIndex("by_creation_time", (q) => q.gte("_creationTime", since))
+      .withIndex("by_teddy", (q) => q.eq("teddy", scope).gte("_creationTime", since))
       .order("desc")
       .take(MAX_RECORDS);
-    return rows.map(({ _creationTime, _id, ...row }) => ({ ...row, id: _id, at: _creationTime }));
+    return rows.map((r) => ({ id: r._id, at: r._creationTime, game: r.game, item: r.item, result: r.result, level: r.level, amount: r.amount, easier: r.easier }));
   },
 });

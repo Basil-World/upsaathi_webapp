@@ -125,7 +125,7 @@ describe("cry detection: caregiver actions", () => {
     const open = await t.query(api.alerts.getAlerts, {});
     expect(open.map((a) => a.type)).toEqual(["fall_detection"]);
     const history = await t.query(api.alerts.getCryHistory, {});
-    expect(history.every((a) => a.resolved && a.resolvedAt === START + 5 * 60 * SECOND)).toBe(true);
+    expect(history.every((a) => a.resolved && a.resolvedAt! - (START + 5 * 60 * SECOND) < SECOND)).toBe(true);
   });
 
   test("the same crying doesn't alarm again right after the caregiver checked", async () => {

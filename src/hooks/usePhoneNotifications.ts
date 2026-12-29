@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { useDemo } from "@/demo/demoMode";
 import { currentSubscription, pushSupport, subscribeWith, subscriptionDetails, type PushSupport } from "@/utils/pushSubscription";
 
 // Remembers that the caregiver turned notifications on, so they can be repaired if the
@@ -24,9 +25,13 @@ const setWanted = (on: boolean) => {
   }
 };
 
+/** When signing out: the next person on this phone decides for themselves. */
+export const forgetNotifications = () => setWanted(false);
+
 export type NotificationStatus = "checking" | "on" | "off" | Exclude<PushSupport, "ok">;
 
 export function usePhoneNotifications() {
+  const demo = useDemo(); // stays "checking": the demo must not touch this phone's real notifications
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [endpoint, setEndpoint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,6 +51,7 @@ export function usePhoneNotifications() {
   };
 
   useEffect(() => {
+    if (demo) return;
     let cancelled = false;
     void (async () => {
       const found = pushSupport();

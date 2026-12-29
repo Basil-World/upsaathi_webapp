@@ -9,7 +9,7 @@ export type Detections = {
   falls: { id: string; at: number; checked: boolean; outcome?: string; note?: string }[];
   reasons?: { at: number; outcome: string; note?: string }[]; // why the child cried, when a caregiver said
   falseAlarms?: { at: number; type: string }[]; // not counted as cries or falls
-  medicine?: { id: string; at: number; name: string; outcome?: string; answeredAt?: number }[]; // newest first
+  medicine?: { id: string; at: number; name: string; outcome?: string; answeredAt?: number; answeredBy?: string }[]; // newest first
   onlineHours: number[];
   trackedFrom: number | null;
 };

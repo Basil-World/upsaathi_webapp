@@ -51,7 +51,9 @@ describe("stories on the teddy", () => {
     const storageId = await t.run((ctx) => ctx.storage.store(new Blob(["wav"])));
     await t.mutation(internal.speaker.markAudioReady, { id, storageId });
     expect(await t.mutation(internal.speaker.claimNext, { deviceId: "teddy-esp32" })).toBeNull();
-    expect(await t.run((ctx) => ctx.storage.getUrl(storageId))).toBeNull();
+    // The finished speech is kept, so the page is ready the next time
+    const again = await t.mutation(api.stories.readPage, { story: "sleepy-moon", page: 0 });
+    expect(await t.query(api.health.getCommand, { id: again })).toMatchObject({ status: "pending", audioUrl: await t.run((ctx) => ctx.storage.getUrl(storageId)) });
   });
 
   test("cancelling can't stop a reminder", async () => {

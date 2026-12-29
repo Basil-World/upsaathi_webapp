@@ -2,6 +2,7 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
+import { getOwn, requireScope, vScope, type Scope } from "./access";
 import { STARTER_ASPECT, STARTER_SIGNS } from "./signTemplates";
 
 // Custom signs: each sign has a name, what the teddy says, and examples (21 hand
@@ -67,12 +68,16 @@ export async function storeSamples(
   return good.length;
 }
 
+const signsOf = async (ctx: QueryCtx, scope: Scope) =>
+  await ctx.db.query("sign_classes").withIndex("by_teddy_and_key", (q) => q.eq("teddy", scope)).take(MAX_SIGNS);
+
 // ─── app ─────────────────────────────────────────────────────────────────────
 
 export const listSigns = query({
   args: {},
   handler: async (ctx) => {
-    const signs = await ctx.db.query("sign_classes").take(MAX_SIGNS);
+    const scope = await requireScope(ctx);
+    const signs = await signsOf(ctx, scope);
     return signs
       .map((s) => ({ _id: s._id, name: s.name, speak: s.speak, sampleCount: s.sampleCount, createdAt: s.createdAt }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -82,15 +87,17 @@ export const listSigns = query({
 export const createSign = mutation({
   args: { name: v.string(), speak: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    const scope = await requireScope(ctx);
     const name = cleanName(args.name);
     const existing = await ctx.db
       .query("sign_classes")
-      .withIndex("by_key", (q) => q.eq("key", keyOf(name)))
+      .withIndex("by_teddy_and_key", (q) => q.eq("teddy", scope).eq("key", keyOf(name)))
       .unique();
     if (existing) throw new Error(`A sign called "${existing.name}" already exists`);
-    const count = (await ctx.db.query("sign_classes").take(MAX_SIGNS)).length;
+    const count = (await signsOf(ctx, scope)).length;
     if (count >= MAX_SIGNS) throw new Error(`At most ${MAX_SIGNS} signs`);
     return await ctx.db.insert("sign_classes", {
+      teddy: scope,
       name,
       key: keyOf(name),
       speak: cleanSpeak(args.speak, name),
@@ -103,13 +110,14 @@ export const createSign = mutation({
 export const updateSign = mutation({
   args: { signId: v.id("sign_classes"), name: v.optional(v.string()), speak: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const sign = await ctx.db.get(args.signId);
+    const scope = await requireScope(ctx);
+    const sign = await getOwn(ctx, scope, args.signId);
     if (!sign) throw new Error("Sign not found");
     const name = args.name === undefined ? sign.name : cleanName(args.name);
     if (keyOf(name) !== sign.key) {
       const clash = await ctx.db
         .query("sign_classes")
-        .withIndex("by_key", (q) => q.eq("key", keyOf(name)))
+        .withIndex("by_teddy_and_key", (q) => q.eq("teddy", scope).eq("key", keyOf(name)))
         .unique();
       if (clash) throw new Error(`A sign called "${clash.name}" already exists`);
     }
@@ -133,7 +141,7 @@ async function deleteSamples(ctx: MutationCtx, signId: Id<"sign_classes">) {
 export const deleteSign = mutation({
   args: { signId: v.id("sign_classes") },
   handler: async (ctx, args) => {
-    if (!(await ctx.db.get(args.signId))) return;
+    if (!(await getOwn(ctx, await requireScope(ctx), args.signId))) return;
     await deleteSamples(ctx, args.signId);
     await ctx.db.delete(args.signId);
   },
@@ -142,7 +150,7 @@ export const deleteSign = mutation({
 export const clearSamples = mutation({
   args: { signId: v.id("sign_classes") },
   handler: async (ctx, args) => {
-    if (!(await ctx.db.get(args.signId))) throw new Error("Sign not found");
+    if (!(await getOwn(ctx, await requireScope(ctx), args.signId))) throw new Error("Sign not found");
     await deleteSamples(ctx, args.signId);
     await ctx.db.patch(args.signId, { sampleCount: 0 });
   },
@@ -152,6 +160,7 @@ export const clearSamples = mutation({
 export const addPhoneSamples = mutation({
   args: { signId: v.id("sign_classes"), samples: v.array(sampleInput) },
   handler: async (ctx, args) => {
+    if (!(await getOwn(ctx, await requireScope(ctx), args.signId))) throw new Error("Sign not found");
     if (args.samples.length > 30) throw new Error("At most 30 examples at a time");
     const stored = await storeSamples(ctx, args.signId, args.samples, "phone");
     if (stored === 0) throw new Error(`No examples stored (invalid, or the sign already has ${MAX_SAMPLES_PER_SIGN})`);
@@ -163,9 +172,11 @@ export const addPhoneSamples = mutation({
 export const importStarterSigns = mutation({
   args: {},
   handler: async (ctx) => {
-    if (await ctx.db.query("sign_classes").first()) throw new Error("Signs already exist");
+    const scope = await requireScope(ctx);
+    if ((await signsOf(ctx, scope)).length > 0) throw new Error("Signs already exist");
     for (const s of STARTER_SIGNS) {
       const signId = await ctx.db.insert("sign_classes", {
+        teddy: scope,
         name: s.name,
         key: keyOf(s.name),
         speak: s.name,
@@ -190,7 +201,7 @@ export const removeStarterGun = internalMutation({
   handler: async (ctx) => {
     const sign = await ctx.db
       .query("sign_classes")
-      .withIndex("by_key", (q) => q.eq("key", "gun"))
+      .withIndex("by_teddy_and_key", (q) => q.eq("teddy", undefined).eq("key", "gun")) // newer families never got it
       .unique();
     if (!sign) return false;
     const samples = await ctx.db
@@ -213,8 +224,8 @@ export type SignSet = {
 }[];
 
 // The sign set used for recognition: signs with at least one example.
-export async function loadSignSet(ctx: QueryCtx): Promise<SignSet> {
-  const signs = await ctx.db.query("sign_classes").take(MAX_SIGNS);
+export async function loadSignSet(ctx: QueryCtx, scope: Scope): Promise<SignSet> {
+  const signs = await signsOf(ctx, scope);
   const out: SignSet = [];
   for (const sign of signs) {
     if (sign.sampleCount === 0) continue;
@@ -234,8 +245,8 @@ export async function loadSignSet(ctx: QueryCtx): Promise<SignSet> {
 }
 
 export const getSignSet = internalQuery({
-  args: {},
-  handler: async (ctx) => loadSignSet(ctx),
+  args: { teddy: vScope },
+  handler: async (ctx, args) => loadSignSet(ctx, args.teddy),
 });
 
 export const saveTaughtSamples = internalMutation({

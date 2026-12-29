@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { AlertTriangle, Camera, Hand, MapPin, Radio, Volume2 } from "lucide-react";
+import { SPEAKER_TEST } from "../../../../convex/phrases";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { formatAgo, formatWhen, useNow } from "@/utils/alertDisplay";
@@ -12,7 +13,6 @@ import { TopIcons } from "@/components/TopIcons";
 import { Contained, PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
 
 const ONLINE_MS = 30_000; // camera, which checks in every ~1 s
-const SPEAKER_TEST_TEXT = "Hello! This is the Upsaathi speaker test.";
 
 type State = "ok" | "fail" | "idle";
 const DOT: Record<State, string> = { ok: colors.success, fail: colors.danger, idle: "#94A3B8" };
@@ -195,7 +195,7 @@ export default function DevicesPage() {
           onTest={() => {
             setSpeakerCmd(null);
             void run("speaker", async () => {
-              setSpeakerCmd(await sendTestSound({ payload: SPEAKER_TEST_TEXT }));
+              setSpeakerCmd(await sendTestSound({ payload: SPEAKER_TEST }));
               return null;
             });
           }}

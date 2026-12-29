@@ -127,6 +127,7 @@ python3 main.py
 | `base_url` | dev deployment | Convex site URL (`…convex.site`) |
 | `device_id` | `teddy-001` | Name the board uses towards Convex (same as the old teddy camera) |
 | `upload_token` | empty | Only if `CAMERA_UPLOAD_TOKEN` is set in Convex |
+| `teddy_key` | empty | This teddy's own key, from the software team |
 | `camera`, `width`, `height`, `flip` | `0`, 640×480, none | Camera |
 | `window`, `votes_needed` | 6, 4 | A sign must win 4 of the last 6 frames. Lower = faster but less sure |
 | `min_confidence` | 0.15 | Below this nothing is said |

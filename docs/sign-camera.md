@@ -47,6 +47,7 @@ This is the dev deployment. Put it in `secrets.h` only.
 |---|---|
 | `x-device-id` | `teddy-001` (required) |
 | `x-upload-token` | only if we give you one (see §6) |
+| `x-teddy-key` | this teddy's key, once we give it to you ([details](teddies-and-login.md)) |
 
 - `204`: nothing to do.
 - `200`: JSON trigger (above). Each trigger is handed out **once**. A request older than 20 s is not handed out.
@@ -61,6 +62,7 @@ This is the dev deployment. Put it in `secrets.h` only.
 | `x-sequence-id` | the `sequence_id` from the trigger |
 | `x-frame-index` | 1, 2, 3, 4, 5 |
 | `x-frame-count` | 5 (the trigger's `count`) |
+| `x-teddy-key` | this teddy's key, once we give it to you ([details](teddies-and-login.md)) |
 | `x-upload-token` | only if we give you one |
 
 Body: raw JPEG bytes (must start with `FF D8 FF`, max 1.5 MB).

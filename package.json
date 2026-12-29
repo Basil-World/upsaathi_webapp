@@ -12,8 +12,9 @@
     "test:cry:live": "node scripts/test-cry-live.mjs"
   },
   "dependencies": {
+    "@convex-dev/auth": "^2.1.0",
     "@mediapipe/tasks-vision": "^1.0.1",
-    "convex": "^1.45.0",
+    "convex": "^1.52.0",
     "lucide-react": "^1.40.0",
     "mqtt": "^5.15.2",
     "next": "16.5.3",
@@ -27,7 +28,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/web-push": "^3.6.4",
-    "convex-test": "^0.0.61",
+    "convex-test": "^0.0.76",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
     "typescript": "^5",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useMutation } from "convex/react";
 import { ChevronLeft } from "lucide-react";
 import { api } from "../../convex/_generated/api";
@@ -119,7 +120,7 @@ export function Welcome({ child }: { child: { name: string; age?: number } | nul
         {step === "name" && (
           <Ask title="What shall I call your child?" text="A nickname is best.">
             <input className={css.field} aria-label="Name or nickname" value={name} maxLength={40} autoComplete="off" autoCapitalize="words" enterKeyHint="next" placeholder="Name or nickname" onChange={(e) => setName(e.target.value)} />
-            <p style={{ fontSize: "0.9rem" }}>The app has no login yet, so anyone with its link can see the name and age.</p>
+            <p style={{ fontSize: "0.9rem" }}><Link href="/privacy" style={{ color: "#005999", fontWeight: 700 }}>How we handle your data</Link></p>
           </Ask>
         )}
         {step === "age" && (

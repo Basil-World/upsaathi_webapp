@@ -1,8 +1,10 @@
-import { internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
+import { internalQuery, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { SignSet } from "./signs";
 import { synthesizeWav } from "./speaker";
+import { vScope, type Scope } from "./access";
+import { findClip, voiceKey } from "./clips";
 
 // On-device sign reader (device/ folder, LicheeRV Nano): the board downloads the
 // signs taught in the app plus one speech clip per sign, then recognises and speaks
@@ -11,7 +13,7 @@ import { synthesizeWav } from "./speaker";
 //     audio: [{text, file, url | null, error?}] }
 // `version` changes whenever the signs, their examples or the voice change, so the
 // board only re-downloads when something is new. Clips are made once per phrase and
-// voice (device_audio) and reused, so repeated downloads cost no extra TTS.
+// voice (clips.ts) and reused, so repeated downloads cost no extra TTS.
 
 // New clips generated per download; the rest come on the next download
 const MAX_NEW_CLIPS_PER_REQUEST = 25;
@@ -21,8 +23,6 @@ export type DeviceBundle = {
   signs: SignSet;
   audio: { text: string; file: string; url: string | null; error?: string }[];
 };
-
-const voiceKey = () => `${process.env.GOOGLE_TTS_LANGUAGE || "en-IN"}|${process.env.GOOGLE_TTS_VOICE || ""}`;
 
 /** Short stable hash (FNV-1a, 32-bit) used for file names and the bundle version. */
 function hash(s: string): string {
@@ -35,41 +35,22 @@ function hash(s: string): string {
 }
 
 export const cachedClips = internalQuery({
-  args: { texts: v.array(v.string()), voice: v.string() },
+  args: { teddy: vScope, texts: v.array(v.string()), voice: v.string() },
   handler: async (ctx, args) => {
     const out: { text: string; url: string | null }[] = [];
     for (const text of args.texts) {
-      const row = await ctx.db
-        .query("device_audio")
-        .withIndex("by_text_and_voice", (q) => q.eq("text", text).eq("voice", args.voice))
-        .first();
+      const row = await findClip(ctx, args.teddy, text, args.voice);
       out.push({ text, url: row ? await ctx.storage.getUrl(row.storageId) : null });
     }
     return out;
   },
 });
 
-export const saveClip = internalMutation({
-  args: { text: v.string(), voice: v.string(), storageId: v.id("_storage") },
-  handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("device_audio")
-      .withIndex("by_text_and_voice", (q) => q.eq("text", args.text).eq("voice", args.voice))
-      .first();
-    if (existing) {
-      await ctx.storage.delete(args.storageId); // another download made it first
-      return await ctx.storage.getUrl(existing.storageId);
-    }
-    await ctx.db.insert("device_audio", { ...args, createdAt: Date.now() });
-    return await ctx.storage.getUrl(args.storageId);
-  },
-});
-
-export async function buildDeviceBundle(ctx: ActionCtx): Promise<DeviceBundle> {
-  const signs: SignSet = await ctx.runQuery(internal.signs.getSignSet, {});
+export async function buildDeviceBundle(ctx: ActionCtx, teddy: Scope): Promise<DeviceBundle> {
+  const signs: SignSet = await ctx.runQuery(internal.signs.getSignSet, { teddy });
   const voice = voiceKey();
   const texts = [...new Set(signs.map((s) => s.speak))];
-  const cached = await ctx.runQuery(internal.deviceBundle.cachedClips, { texts, voice });
+  const cached = await ctx.runQuery(internal.deviceBundle.cachedClips, { teddy, texts, voice });
 
   let made = 0;
   const audio: DeviceBundle["audio"] = [];
@@ -87,7 +68,7 @@ export async function buildDeviceBundle(ctx: ActionCtx): Promise<DeviceBundle> {
     try {
       const wav = await synthesizeWav(text);
       const storageId = await ctx.storage.store(new Blob([wav], { type: "audio/wav" }));
-      const saved: string | null = await ctx.runMutation(internal.deviceBundle.saveClip, { text, voice, storageId });
+      const saved: string | null = await ctx.runMutation(internal.speech.keep, { teddy, text, voice, storageId });
       audio.push({ text, file, url: saved });
     } catch (e) {
       audio.push({ text, file, url: null, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) });

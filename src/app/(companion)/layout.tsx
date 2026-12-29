@@ -5,6 +5,8 @@ import Navigation from "@/components/Navigation";
 import ConvexClientProvider from "@/components/ConvexClientProvider";
 import SplashScreen from "@/components/SplashScreen";
 import SignPhoneWorker from "@/components/SignPhoneWorker";
+import GlobalAlertIsland from "@/components/GlobalAlertIsland";
+import { AccountGate } from "@/components/AccountGate";
 import OfflineBar from "@/components/OfflineBar";
 import { Contained } from "@/components/ui";
 
@@ -44,12 +46,15 @@ export default function RootLayout({
       <body className={inter.className}>
         <ConvexClientProvider>
           <Contained fallback={null}><SplashScreen /></Contained>
-          <Contained fallback={null}><SignPhoneWorker /></Contained>
-          <div className="app-container">
-            <OfflineBar />
-            <main className="main-content">{children}</main>
-            <Navigation />
-          </div>
+          <AccountGate>
+            <Contained fallback={null}><SignPhoneWorker /></Contained>
+            <div className="app-container">
+              <OfflineBar />
+              <main className="main-content">{children}</main>
+              <Navigation />
+            </div>
+            <Contained fallback={null}><GlobalAlertIsland /></Contained>
+          </AccountGate>
         </ConvexClientProvider>
       </body>
     </html>

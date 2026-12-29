@@ -71,5 +71,6 @@ Keep `claimNext` as the single place that marks a command `sent`, so a command n
 - Reminder times are computed in the caregiver's browser timezone and stored as an absolute `fireAt`.
   Daily reminders reschedule themselves 24 hours later.
 - Reminders created before this change have no `fireAt` and will not fire. Re-create them.
-- The app has no login yet, so anyone with the app URL can add reminders or make the teddy speak.
+- Common sentences are made in advance and a reminder's speech is made when it is saved, so they play at the teddy's next check.
+- Who can use a teddy is explained in [teddies-and-login.md](teddies-and-login.md).
 - The firmware skips TLS certificate checks (`setInsecure`) for simplicity. Pin a root CA before production.
