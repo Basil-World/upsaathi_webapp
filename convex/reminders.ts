@@ -1,7 +1,9 @@
-import { query, mutation, internalMutation } from "./_generated/server";
+import { query, mutation, internalMutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
-import { queueSpeech } from "./speaker";
+import type { Id } from "./_generated/dataModel";
+import { notifyPhones } from "./push";
+import { MAX_PENDING_AGE_MS, queueSpeech } from "./speaker";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -13,33 +15,55 @@ export const getReminders = query({
   },
 });
 
+const reminderFields = {
+  title: v.string(),
+  description: v.optional(v.string()),
+  time: v.string(),
+  date: v.string(),
+  type: v.string(),
+  icon: v.string(),
+  // Computed in the browser from the picked date + time in the caregiver's timezone
+  fireAt: v.number(),
+  repeatDaily: v.optional(v.boolean()),
+};
+
+function checked<T extends { title: string; fireAt: number; repeatDaily?: boolean }>(args: T): T {
+  const title = args.title.trim();
+  if (!title) throw new Error("Reminder needs a title");
+  let fireAt = args.fireAt;
+  const now = Date.now();
+  if (fireAt <= now) {
+    if (!args.repeatDaily) throw new Error("That date and time has already passed");
+    fireAt += Math.ceil((now - fireAt) / DAY_MS) * DAY_MS;
+  }
+  return { ...args, title, fireAt };
+}
+
+async function schedule(ctx: MutationCtx, reminderId: Id<"reminders">, fireAt: number) {
+  const scheduledJobId = await ctx.scheduler.runAt(fireAt, internal.reminders.fire, { reminderId });
+  await ctx.db.patch(reminderId, { scheduledJobId });
+}
+
 export const addReminder = mutation({
-  args: {
-    title: v.string(),
-    description: v.optional(v.string()),
-    time: v.string(),
-    date: v.string(),
-    type: v.string(),
-    icon: v.string(),
-    // Computed in the browser from the picked date + time in the caregiver's timezone
-    fireAt: v.number(),
-    repeatDaily: v.optional(v.boolean()),
-  },
+  args: reminderFields,
   handler: async (ctx, args) => {
-    const title = args.title.trim();
-    if (!title) throw new Error("Reminder needs a title");
-
-    let fireAt = args.fireAt;
-    const now = Date.now();
-    if (fireAt <= now) {
-      if (!args.repeatDaily) throw new Error("That date and time has already passed");
-      fireAt += Math.ceil((now - fireAt) / DAY_MS) * DAY_MS;
-    }
-
-    const reminderId = await ctx.db.insert("reminders", { ...args, title, fireAt, isActive: true });
-    const scheduledJobId = await ctx.scheduler.runAt(fireAt, internal.reminders.fire, { reminderId });
-    await ctx.db.patch(reminderId, { scheduledJobId });
+    const fields = checked(args);
+    const reminderId = await ctx.db.insert("reminders", { ...fields, isActive: true });
+    await schedule(ctx, reminderId, fields.fireAt);
     return reminderId;
+  },
+});
+
+/** Changes a reminder. A finished one starts again at its new time. */
+export const updateReminder = mutation({
+  args: { id: v.id("reminders"), ...reminderFields },
+  handler: async (ctx, { id, ...args }) => {
+    const reminder = await ctx.db.get(id);
+    if (!reminder) throw new Error("That reminder no longer exists");
+    const fields = checked(args);
+    if (reminder.scheduledJobId) await ctx.scheduler.cancel(reminder.scheduledJobId);
+    await ctx.db.patch(id, { ...fields, isActive: true, missedAt: undefined });
+    await schedule(ctx, id, fields.fireAt);
   },
 });
 
@@ -67,7 +91,8 @@ export const fire = internalMutation({
       timestamp: Date.now(),
       resolved: false,
     });
-    await queueSpeech(ctx, { text: message, reminderId: reminder._id });
+    const commandId = await queueSpeech(ctx, { text: message, reminderId: reminder._id });
+    await ctx.scheduler.runAfter(MAX_PENDING_AGE_MS, internal.reminders.checkSaid, { reminderId: reminder._id, commandId });
 
     if (reminder.repeatDaily) {
       const fireAt = reminder.fireAt + DAY_MS;
@@ -76,5 +101,25 @@ export const fire = internalMutation({
     } else {
       await ctx.db.patch(reminder._id, { isActive: false, scheduledJobId: undefined, lastFiredAt: Date.now() });
     }
+  },
+});
+
+// Runs once the teddy no longer has time to fetch a reminder: if it never did, the caregiver
+// is told, because the reminder may be about medicine.
+export const checkSaid = internalMutation({
+  args: { reminderId: v.id("reminders"), commandId: v.id("hardware_commands") },
+  handler: async (ctx, args) => {
+    const command = await ctx.db.get(args.commandId);
+    const reminder = await ctx.db.get(args.reminderId);
+    if (!command || !reminder) return;
+    if (command.status === "sent") {
+      if (reminder.missedAt !== undefined) await ctx.db.patch(reminder._id, { missedAt: undefined });
+      return;
+    }
+    if (command.status !== "failed") {
+      await ctx.db.patch(command._id, { status: "expired", error: "Teddy did not check in within 15 minutes" });
+    }
+    await ctx.db.patch(reminder._id, { missedAt: command.timestamp });
+    await notifyPhones(ctx, "reminder_missed", command.timestamp, reminder.title);
   },
 });

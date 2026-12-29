@@ -17,7 +17,7 @@ export function BarChart({ bars, color, max, large, summary }: {
   return (
     <div role="img" aria-label={summary} style={{ display: "flex", marginTop: "10px" }}>
       {bars.map((b) => (
-        <div key={b.key} style={{ flex: 1, minWidth: 0, textAlign: "center", fontSize: large ? "0.75rem" : "0.7rem", color: colors.muted }}>
+        <div key={b.key} style={{ flex: 1, minWidth: 0, textAlign: "center", fontSize: "0.82rem", color: colors.muted }}>
           <div style={{ height: `${height + (large ? 20 : 0)}px`, display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}>
             {large && b.value > 0 && <span style={{ fontWeight: 700, color: "var(--text-main)" }}>{b.value}</span>}
             <div

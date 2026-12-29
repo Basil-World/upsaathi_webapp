@@ -1,15 +1,17 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { Activity, X } from "lucide-react";
-import { alertRoute, isActiveAlert, useNow } from "@/utils/alertDisplay";
+import { Check, X } from "lucide-react";
+import { AlertIcon, alertLook } from "@/components/AlertIcon";
+import { buttonStyle } from "@/components/ui";
+import { alertRoute, alertTitle, formatAgo, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
 import { announceOnce, isClosed, readClosedAt, saveClosedAt } from "@/utils/alertMemory";
 
 export default function GlobalAlertIsland() {
-  const router = useRouter();
   const pathname = usePathname();
   const alerts = useQuery(api.alerts.getAlerts);
   const now = useNow(15_000);
@@ -36,80 +38,41 @@ export default function GlobalAlertIsland() {
     );
   }, [activeAlert]);
 
-  // Home shows cries and falls itself, at the top of the page
-  if (!activeAlert || (pathname === "/" && activeAlert.type !== "reminder")) return null;
+  // Home and Notifications show cries and falls themselves, at the top of the page
+  if (!activeAlert || ((pathname === "/" || pathname === "/alerts") && activeAlert.type !== "reminder")) return null;
+
+  const { type } = activeAlert;
+  const reminder = type === "reminder";
+  const look = alertLook(type);
+  const close = () => {
+    if (reminder) {
+      setClosedReminders((ids) => [...ids, activeAlert._id]);
+      void resolveAlert({ id: activeAlert._id }); // a closed reminder is done
+    } else {
+      // Stays quiet for repeats of this event, and stays listed until someone has checked
+      const next = { ...closedAt, [type]: Date.now() };
+      setClosedAt(next);
+      saveClosedAt(next);
+    }
+  };
+  const times = type === "cry_detection" && (activeAlert.count ?? 1) > 1 ? ` · heard ${activeAlert.count} times` : "";
 
   return (
-    <div 
-      onClick={() => router.push(alertRoute(activeAlert.type))}
-      style={{
-        position: "fixed",
-        top: "30px",
-        left: "50%",
-        transform: "translateX(-50%)",
-        backgroundColor: "#1b1b1b",
-        color: "#ffffff",
-        padding: "12px 24px",
-        borderRadius: "100px",
-        display: "flex",
-        alignItems: "center",
-        gap: "12px",
-        boxShadow: activeAlert.type === "reminder" ? "0 10px 40px rgba(190, 242, 100, 0.4)" : "0 10px 40px rgba(217, 82, 74, 0.4)",
-        border: activeAlert.type === "reminder" ? "2px solid #BEF264" : "2px solid #d9524a",
-        cursor: "pointer",
-        zIndex: 99999,
-        animation: "islandSlideDown 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)",
-      }}
-    >
-      <Activity size={24} color={activeAlert.type === "reminder" ? "#BEF264" : "#d9524a"} style={{ animation: "pulse 1s infinite" }} />
-      <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: "160px" }}>
-        <span style={{ fontWeight: 700, fontSize: "0.95rem", color: activeAlert.type === "reminder" ? "#BEF264" : "#fff" }}>
-          {activeAlert.type === "fall_detection" 
-            ? "Fall Detected!" 
-            : activeAlert.type === "reminder"
-              ? "Reminder!"
-              : "Cry Detected!"}
-        </span>
-        <span style={{ fontWeight: 400, fontSize: "0.8rem", color: "#ccc" }}>
-          {activeAlert.type === "cry_detection" && (activeAlert.count ?? 1) > 1
-            ? `Heard ${activeAlert.count} times · Tap to view`
-            : "Tap to view"}
-        </span>
+    <div style={{ position: "fixed", top: "calc(12px + env(safe-area-inset-top))", left: 0, right: 0, zIndex: 99999, display: "flex", justifyContent: "center", padding: "0 12px", pointerEvents: "none" }}>
+      <div role="alert" className="alert-card" style={{ pointerEvents: "auto", width: "100%", maxWidth: "440px", padding: "14px", borderRadius: "28px", backgroundColor: "rgba(255,255,255,0.95)", backdropFilter: "blur(20px)", color: "var(--text-main)", border: `2px solid ${look.color}`, boxShadow: "0 14px 36px rgba(15,23,42,0.28)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <AlertIcon type={type} live />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: "1.1rem", fontWeight: 800, color: look.color }}>{alertTitle(type)}</div>
+            <div style={{ fontSize: "0.9rem", overflowWrap: "anywhere" }}>{reminder ? activeAlert.message : `${formatAgo(lastSeenAt(activeAlert), now)}${times}`}</div>
+          </div>
+          {!reminder && <button type="button" onClick={close} aria-label="Close" style={{ width: "44px", height: "44px", marginRight: "-6px", display: "grid", placeItems: "center", background: "none", border: "none", color: "#475569", cursor: "pointer", flexShrink: 0 }}><X size={20} /></button>}
+        </div>
+        <div style={{ display: "flex", gap: "10px", marginTop: "12px" }}>
+          {reminder && <button type="button" onClick={close} style={{ ...buttonStyle("success", { small: true }), flex: 1 }}><Check size={18} /> Done</button>}
+          <Link href={alertRoute(type)} style={{ ...buttonStyle(reminder ? "secondary" : "danger", { small: true }), flex: 1, textDecoration: "none", ...(reminder ? {} : { backgroundColor: look.color }) }}>{reminder ? "See reminders" : "Check now"}</Link>
+        </div>
       </div>
-      
-      <div 
-        onClick={(e) => {
-          e.stopPropagation();
-          if (activeAlert.type === "reminder") {
-            setClosedReminders((ids) => [...ids, activeAlert._id]);
-            void resolveAlert({ id: activeAlert._id }); // a closed reminder is done
-          } else {
-            // Stays quiet for repeats of this event, and stays listed until someone has checked
-            const next = { ...closedAt, [activeAlert.type]: Date.now() };
-            setClosedAt(next);
-            saveClosedAt(next);
-          }
-        }}
-        style={{
-          padding: "4px",
-          marginLeft: "4px",
-          borderRadius: "50%",
-          backgroundColor: "rgba(255,255,255,0.1)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          cursor: "pointer"
-        }}
-      >
-        <X size={16} color="#aaa" />
-      </div>
-
-      <style>{`
-        @keyframes islandSlideDown {
-          0% { top: -100px; opacity: 0; transform: translateX(-50%) scale(0.8); }
-          100% { top: 30px; opacity: 1; transform: translateX(-50%) scale(1); }
-        }
-      `}</style>
     </div>
   );
 }

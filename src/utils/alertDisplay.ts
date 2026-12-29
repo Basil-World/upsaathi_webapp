@@ -12,7 +12,7 @@ export const isActiveAlert = (alert: Doc<"alerts">, now: number) =>
   !alert.resolved && now - lastSeenAt(alert) < ACTIVE_ALERT_WINDOW_MS;
 
 export const alertTitle = (type: string) =>
-  type === "fall_detection" ? "Fall Detected" : type === "reminder" ? "Reminder" : "Cry Detected";
+  type === "fall_detection" ? "Fall detected" : type === "reminder" ? "Reminder" : "Crying detected";
 
 export const alertRoute = (type: string) =>
   type === "fall_detection" ? "/fall-detection" : type === "reminder" ? "/reminders" : "/cry-detection";
@@ -26,6 +26,7 @@ export function formatWhen(ms: number, now: number) {
 
 export function formatAgo(ms: number, now: number) {
   const seconds = Math.max(0, Math.round((now - ms) / 1000));
+  if (seconds < 10) return "just now";
   if (seconds < 60) return `${seconds}s ago`;
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} min ago`;

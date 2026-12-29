@@ -1,16 +1,24 @@
 :root {
-  --primary-color: #4F46E5; /* Indigo 600 */
-  --primary-hover: #4338CA;
-  --bg-color: #F8FAFC; /* Slate 50 */
+  --primary-color: #005999;
+  --primary-hover: #004E87;
+  --bg-color: #ECFAFD;
   --bg-main: var(--bg-color);
-  --card-bg: #FFFFFF;
-  --text-main: #1E293B; /* Slate 800 */
-  --text-muted: #64748B; /* Slate 500 */
+  --card-bg: rgba(255, 255, 255, 0.64);
+  --text-main: #162330;
+  --text-muted: #4D5C6A;
   --text-secondary: var(--text-muted);
   --accent-success: #10B981; /* Emerald 500 */
   --accent-danger: #EF4444; /* Red 500 */
   --accent-warning: #F59E0B; /* Amber 500 */
   
+  --glass-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75), 0 12px 32px -14px rgba(20, 80, 140, 0.3);
+  --glass-canvas:
+    radial-gradient(70% 45% at 0% 0%, rgba(169, 224, 254, 0.9), transparent 70%),
+    radial-gradient(55% 45% at 100% 25%, rgba(175, 246, 220, 0.85), transparent 70%),
+    radial-gradient(70% 55% at 20% 100%, rgba(179, 238, 244, 0.8), transparent 70%),
+    linear-gradient(180deg, #f3fbff, #e8f8f7);
+  --spring: cubic-bezier(0.34, 1.35, 0.5, 1);
+
   --border-radius-sm: 8px;
   --border-radius-md: 12px;
   --border-radius-lg: 20px;
@@ -34,14 +42,39 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The glass look. The colours behind stay still while the page scrolls; a fixed layer, because
+   iPhones ignore background-attachment: fixed. */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--glass-canvas); }
+body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button:active, a:active { opacity: 0.85; }
+:focus-visible { outline: 3px solid rgba(0, 89, 153, 0.55); outline-offset: 2px; }
+.glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.55));
+  box-shadow: var(--glass-shadow); backdrop-filter: blur(20px) saturate(1.5); -webkit-backdrop-filter: blur(20px) saturate(1.5);
+}
+/* The menu floats over anything, also the dark bedtime page, so its glass is thicker */
+nav.glass { background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86)); }
+.lens {
+  position: absolute; left: 4px; top: 4px; bottom: 4px; border-radius: 999px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.3)), rgba(0, 89, 153, 0.16);
+  box-shadow: inset 0 1px 0.5px #fff, inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 8px 20px -10px rgba(0, 89, 153, 0.55);
+  transition: transform 0.5s var(--spring), opacity 0.2s;
+}
+.lens-blue { background: linear-gradient(180deg, #0a6cb2, #005999); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 14px -8px rgba(0, 89, 153, 0.7); }
+.segmented { position: relative; display: flex; padding: 4px; border-radius: 999px; }
+.segmented button {
+  position: relative; flex: 1; min-height: 44px; border: none; border-radius: 999px; background: none; cursor: pointer;
+  font: inherit; font-size: 0.95rem; font-weight: 600; color: var(--text-main); transition: color 0.25s;
+}
+.segmented button[aria-pressed="true"] { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .lens { transition: none; } }
+
 /* Mobile First App Container */
 .app-container {
   max-width: 480px;
   margin: 0 auto;
   min-height: 100vh;
-  background-color: var(--bg-color);
   position: relative;
-  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
 }
@@ -152,3 +185,21 @@ p { color: var(--text-muted); margin-bottom: 1rem; }
 
 
 .reminder-row + .reminder-row { border-top: 1px solid #EEF2F7; }
+
+/* The alert card that drops in from the top */
+.alert-card { animation: alertDrop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+@keyframes alertDrop { from { transform: translateY(-140px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .alert-card { animation: none; } }
+
+/* Printing or saving a report as a PDF */
+.print-only { display: none; }
+@media print {
+  .print-only { display: block; }
+  body::before { display: none; }
+  body { background: #fff; }
+  .report-card { background: #fff !important; }
+  .no-print, nav, .alert-card { display: none !important; }
+  .app-container { max-width: none; box-shadow: none; }
+  .report-card { break-inside: avoid; border: 1px solid #CBD5E1; box-shadow: none !important; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

@@ -1,6 +1,8 @@
 import { action, query, mutation, internalMutation } from "./_generated/server";
 import { queueSpeech } from "./speaker";
 import { upsertHeartbeat } from "./heartbeats";
+import { TEDDY_DEVICE_ID } from "./teddyId";
+import { notifyPhones } from "./push";
 import { v } from "convex/values";
 
 export const ping = query({
@@ -48,9 +50,36 @@ export const getSystemStatus = query({
   },
 });
 
+// Longer than a Wi-Fi hiccup or a restart, so phones are only told about a real outage
+export const OFFLINE_AFTER_MS = 10 * 60 * 1000;
+
+// Run every few minutes by crons.ts: tells the phones once when the teddy stops checking in.
+// heartbeats.ts tells them when it is back.
+export const checkTeddy = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const teddy = await ctx.db
+      .query("device_heartbeats")
+      .withIndex("by_deviceId", (q) => q.eq("deviceId", TEDDY_DEVICE_ID))
+      .unique();
+    const now = Date.now();
+    if (!teddy || teddy.offlineNotifiedAt !== undefined || now - teddy.lastSeen < OFFLINE_AFTER_MS) return;
+    await ctx.db.patch(teddy._id, { offlineNotifiedAt: now });
+    await notifyPhones(ctx, "teddy_offline", teddy.lastSeen);
+  },
+});
+
+const MAX_TEST_SOUNDS = 10; // each one costs a speech request and is played to the child
+const TEST_SOUNDS_MS = 10 * 60 * 1000;
+
 export const sendTestSound = mutation({
   args: { payload: v.optional(v.string()) },
   handler: async (ctx, args) => {
+    const since = Date.now() - TEST_SOUNDS_MS;
+    const recent = await ctx.db.query("hardware_commands").order("desc").take(50);
+    if (recent.filter((c) => c.test && c.timestamp > since).length >= MAX_TEST_SOUNDS) {
+      throw new Error("Too many test sounds. Try again in a few minutes.");
+    }
     return await queueSpeech(ctx, {
       text: args.payload?.trim() || "Hello! This is a Upsaathi speaker test.",
       test: true,

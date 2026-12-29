@@ -5,4 +5,7 @@ const crons = cronJobs();
 
 crons.interval("delete old photos and speech files", { hours: 1 }, internal.cleanup.deleteOldFiles, {});
 
+crons.interval("clear old reminder notifications", { hours: 1 }, internal.cleanup.clearOldReminderAlerts, {});
+crons.interval("notice an offline teddy", { minutes: 5 }, internal.health.checkTeddy, {});
+
 export default crons;

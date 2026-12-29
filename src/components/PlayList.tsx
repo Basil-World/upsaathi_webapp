@@ -22,14 +22,14 @@ function Rows({ items }: { items: Item[] }) {
           <span aria-hidden style={{ width: "54px", height: "54px", borderRadius: "17px", backgroundColor: i.bg, fontSize: "1.8rem", display: "grid", placeItems: "center", flexShrink: 0 }}>{i.icon}</span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: "block", fontWeight: 700 }}>{i.title}</span>
-            <span style={{ display: "block", fontSize: "0.8rem", color: "var(--text-secondary)" }}>{i.text}</span>
+            <span style={{ display: "block", fontSize: "0.82rem", color: "var(--text-secondary)" }}>{i.text}</span>
             {i.part !== undefined && (
               <span aria-hidden style={{ display: "block", height: "7px", marginTop: "6px", borderRadius: "9px", backgroundColor: "#E8EDF4", overflow: "hidden" }}>
                 <span style={{ display: "block", height: "100%", width: `${Math.min(1, i.part) * 100}%`, borderRadius: "9px", backgroundColor: i.color }} />
               </span>
             )}
           </span>
-          <span style={{ fontSize: "0.8rem", fontWeight: 700, padding: "8px 13px", borderRadius: "999px", backgroundColor: i.bg, color: i.color }}>{i.go}</span>
+          <span style={{ fontSize: "0.82rem", fontWeight: 700, padding: "8px 13px", borderRadius: "999px", backgroundColor: i.bg, color: i.color }}>{i.go}</span>
         </Link>
       ))}
     </div>

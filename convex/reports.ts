@@ -1,9 +1,12 @@
 import { query, type QueryCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { v } from "convex/values";
-import { TEDDY_DEVICE_ID } from "./heartbeats";
+import { outcomeOf } from "./alertRules";
+import { TEDDY_DEVICE_ID } from "./teddyId";
 
-const MAX_ALERTS = 1000; // per type; one cry is at most one alert per 5 minutes
-const MAX_HOURS = 24 * 32;
+// The longest report covers 12 weeks and the 12 before it
+const MAX_ALERTS = 4000; // per type
+const MAX_HOURS = 24 * 7 * 25;
 
 const alertsSince = async (ctx: QueryCtx, type: "cry_detection" | "fall_detection", since: number) =>
   (
@@ -21,8 +24,12 @@ const alertsSince = async (ctx: QueryCtx, type: "cry_detection" | "fall_detectio
 export const detections = query({
   args: { since: v.number() },
   handler: async (ctx, { since }) => {
-    const cries = await alertsSince(ctx, "cry_detection", since);
-    const falls = await alertsSince(ctx, "fall_detection", since);
+    const allCries = await alertsSince(ctx, "cry_detection", since);
+    const allFalls = await alertsSince(ctx, "fall_detection", since);
+    // False alarms and dropped teddies are listed apart, so they never look like something that happened
+    const happened = (a: Doc<"alerts">) => outcomeOf(a.type, a.outcome)?.counts !== false;
+    const cries = allCries.filter(happened);
+    const falls = allFalls.filter(happened);
     // The hours the teddy was connected: without them "no cries" could also mean "teddy was off"
     const online = await ctx.db
       .query("teddy_online_hours")
@@ -34,7 +41,9 @@ export const detections = query({
       .first();
     return {
       cries: cries.map((a) => a.timestamp),
-      falls: falls.map((a) => ({ id: a._id, at: a.timestamp, checked: a.resolved })),
+      falls: falls.map((a) => ({ id: a._id, at: a.timestamp, checked: a.resolved, outcome: a.outcome, note: a.note })),
+      reasons: cries.flatMap((a) => (a.outcome ? [{ at: a.timestamp, outcome: a.outcome, note: a.note }] : [])),
+      falseAlarms: [...allCries, ...allFalls].filter((a) => !happened(a)).map((a) => ({ at: a.timestamp, type: a.type })),
       onlineHours: online.map((h) => h.hour),
       trackedFrom: first?.hour ?? null,
     };

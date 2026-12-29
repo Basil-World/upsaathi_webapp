@@ -1,4 +1,4 @@
-import { TEDDY_DEVICE_ID } from "../../convex/heartbeats";
+import { TEDDY_DEVICE_ID } from "../../convex/teddyId";
 
 // The teddy board (microphone, motion sensor, speaker) checks in every ~10 s, but not
 // while it plays a message, so allow a minute before calling it offline.

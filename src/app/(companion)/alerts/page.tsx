@@ -1,105 +1,129 @@
 "use client";
 
-import React, { useState } from "react";
-import { useQuery } from "convex/react";
+import { useCallback, useState } from "react";
+import Link from "next/link";
+import { useMutation, useQuery } from "convex/react";
+import { Check, ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
-import { Bell, Activity, ChevronDown, ChevronUp } from "lucide-react";
-import { PageHeader, Screen } from "@/components/ui";
-import { useRouter } from "next/navigation";
-import { alertRoute, alertTitle, formatWhen, lastSeenAt, useNow } from "@/utils/alertDisplay";
+import type { Doc } from "../../../../convex/_generated/dataModel";
+import { AlertIcon, alertLook } from "@/components/AlertIcon";
+import { OutcomeSheet } from "@/components/OutcomeSheet";
+import { Penguin } from "@/components/play/kit";
+import { PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
+import { alertRoute, alertTitle, formatWhen, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
 
-const ALERT_COLORS: Record<string, string> = { fall_detection: "#F59E0B", reminder: "#65A30D" };
-const alertColor = (type: string) => ALERT_COLORS[type] ?? "#EF4444";
+type Alert = Doc<"alerts">;
+const SHOWN = 5;
+
+/** A cry or fall nobody has checked yet. */
+function CheckCard({ alert, now, onAnswer }: { alert: Alert; now: number; onAnswer: (alert: Alert) => void }) {
+  const live = isActiveAlert(alert, now);
+  const { color } = alertLook(alert.type);
+  const count = alert.count ?? 1;
+  return (
+    <article style={{ ...cardStyle, padding: "14px", border: `2px solid ${live ? color : "transparent"}` }}>
+      <Link href={alertRoute(alert.type)} style={{ display: "flex", alignItems: "center", gap: "12px", color: "inherit", textDecoration: "none" }}>
+        <AlertIcon type={alert.type} live={live} />
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: "block", fontSize: "1.05rem", fontWeight: 700 }}>{alertTitle(alert.type)}</span>
+          <span style={{ fontSize: "0.88rem", color: "#475569" }}>{live && <strong style={{ color }}>Now · </strong>}{formatWhen(lastSeenAt(alert), now)}{count > 1 && ` · ${count} times`}</span>
+        </span>
+        <ChevronRight size={20} color={colors.muted} />
+      </Link>
+      {live
+        ? <Link href={alertRoute(alert.type)} style={{ ...buttonStyle("danger", { small: true, full: true }), backgroundColor: color, marginTop: "12px", textDecoration: "none" }}>Check now</Link>
+        : <button onClick={() => onAnswer(alert)} style={{ ...buttonStyle("secondary", { small: true, full: true }), marginTop: "12px" }}>What happened?</button>}
+    </article>
+  );
+}
+
+function ReminderRow({ alert, now, first }: { alert: Alert; now: number; first: boolean }) {
+  const resolve = useMutation(api.alerts.resolveAlert);
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  const done = async () => {
+    setState("busy");
+    try {
+      await resolve({ id: alert._id });
+    } catch {
+      setState("failed");
+    }
+  };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 0", borderTop: first ? undefined : `1px solid ${colors.border}` }}>
+      <AlertIcon type="reminder" />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{alert.message}</div>
+        <div role={state === "failed" ? "alert" : undefined} style={{ fontSize: "0.88rem", color: state === "failed" ? colors.danger : "#475569" }}>{state === "failed" ? "That didn't save. Try again." : formatWhen(alert.timestamp, now)}</div>
+      </div>
+      <button onClick={() => void done()} disabled={state === "busy"} aria-label={`Done: ${alert.message}`} style={{ width: "44px", height: "44px", borderRadius: "50%", display: "grid", placeItems: "center", border: `2px solid ${colors.success}`, backgroundColor: "#fff", color: colors.success, cursor: "pointer", flexShrink: 0, opacity: state === "busy" ? 0.5 : 1 }}><Check size={20} strokeWidth={3} /></button>
+    </div>
+  );
+}
+
+function More({ hidden, open, onClick }: { hidden: number; open: boolean; onClick: () => void }) {
+  if (hidden <= 0) return null;
+  return <button onClick={onClick} aria-expanded={open} style={{ ...buttonStyle("secondary", { small: true, full: true }) }}>{open ? <>Show less <ChevronUp size={18} /></> : <>Show {hidden} more <ChevronDown size={18} /></>}</button>;
+}
+
+const heading = { margin: 0, fontSize: "1.05rem" } as const;
 
 export default function AlertsPage() {
-  const router = useRouter();
-  const [isExpanded, setIsExpanded] = useState(false);
   const alerts = useQuery(api.alerts.getAlerts);
   const now = useNow(30_000);
+  const clear = useMutation(api.alerts.resolveAllOfType);
+  const [clearing, setClearing] = useState<"idle" | "busy" | "failed">("idle");
+  const [asking, setAsking] = useState<Alert | null>(null); // "What happened?"
+  const closeSheet = useCallback(() => setAsking(null), []);
+  const [allChecks, setAllChecks] = useState(false);
+  const [allReminders, setAllReminders] = useState(false);
 
-  const displayedAlerts = alerts ? (isExpanded ? alerts : alerts.slice(0, 5)) : [];
+  const reminders = (alerts ?? []).filter((a) => a.type === "reminder");
+  const checks = (alerts ?? []).filter((a) => a.type !== "reminder").sort((a, b) => Number(isActiveAlert(b, now)) - Number(isActiveAlert(a, now)) || lastSeenAt(b) - lastSeenAt(a));
+
+  const clearReminders = async () => {
+    setClearing("busy");
+    try {
+      await clear({ type: "reminder" });
+      setClearing("idle");
+    } catch {
+      setClearing("failed");
+    }
+  };
 
   return (
     <Screen>
       <PageHeader title="Notifications" backHref="/" />
+      {!alerts && <p role="status" style={{ textAlign: "center" }}>Loading…</p>}
+      {alerts?.length === 0 && (
+        <div style={{ ...cardStyle, padding: "28px 20px", textAlign: "center" }}>
+          <Penguin height={150} />
+          <h2 style={{ margin: "8px 0 2px", fontSize: "1.25rem" }}>All caught up!</h2>
+          <p style={{ margin: 0 }}>New cries, falls and reminders show here.</p>
+        </div>
+      )}
 
-      {/* Alerts List */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-        {!alerts ? (
-          <p style={{ color: "var(--text-secondary)", textAlign: "center" }}>Loading notifications...</p>
-        ) : alerts.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--text-secondary)", backgroundColor: "var(--card-bg)", borderRadius: "20px" }}>
-            <Bell size={48} style={{ opacity: 0.2, marginBottom: "16px" }} />
-            <p style={{ margin: 0 }}>No new alerts</p>
+      {checks.length > 0 && (
+        <section style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <h2 style={heading}>Needs a check ({checks.length})</h2>
+          {(allChecks ? checks : checks.slice(0, SHOWN)).map((a) => <CheckCard key={a._id} alert={a} now={now} onAnswer={setAsking} />)}
+          <More hidden={checks.length - SHOWN} open={allChecks} onClick={() => setAllChecks(!allChecks)} />
+        </section>
+      )}
+
+      {reminders.length > 0 && (
+        <section>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
+            <h2 style={heading}>Reminders ({reminders.length})</h2>
+            {reminders.length > 1 && <button onClick={() => void clearReminders()} disabled={clearing === "busy"} style={{ minHeight: "44px", padding: "0 4px", background: "none", border: "none", font: "inherit", fontSize: "0.9rem", fontWeight: 700, color: colors.primary, cursor: "pointer" }}>{clearing === "busy" ? "Clearing…" : "Clear all"}</button>}
           </div>
-        ) : (
-          <>
-            {displayedAlerts.map((alert) => (
-              <div
-                key={alert._id}
-                onClick={() => router.push(alertRoute(alert.type))}
-                style={{
-                  backgroundColor: "var(--card-bg)",
-                  borderRadius: "20px",
-                  padding: "16px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
-                  borderLeft: `4px solid ${alertColor(alert.type)}`,
-                  cursor: "pointer"
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div style={{ 
-                    backgroundColor: `${alertColor(alert.type)}1a`, 
-                    padding: "10px", 
-                    borderRadius: "50%" 
-                  }}>
-                    <Activity size={20} color={alertColor(alert.type)} />
-                  </div>
-                  <div>
-                    <h3 style={{ margin: "0 0 4px 0", fontSize: "1rem", color: "var(--text-main)" }}>
-                      {alertTitle(alert.type)}
-                    </h3>
-                    <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--text-secondary)" }}>
-                      {alert.type === "cry_detection"
-                        ? (alert.count ?? 1) > 1 ? `Heard ${alert.count} times` : "Heard once"
-                        : alert.message}
-                    </p>
-                  </div>
-                </div>
-                <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                  {formatWhen(lastSeenAt(alert), now)}
-                </span>
-              </div>
-            ))}
-            
-            {alerts.length > 5 && (
-              <button 
-                onClick={() => setIsExpanded(!isExpanded)}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "var(--text-secondary)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "8px",
-                  padding: "12px",
-                  cursor: "pointer",
-                  fontSize: "0.9rem",
-                  fontWeight: 600,
-                  marginTop: "8px"
-                }}
-              >
-                {isExpanded ? "Show less" : `Show ${alerts.length - 5} more`}
-                {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-              </button>
-            )}
-          </>
-        )}
-      </div>
+          {clearing === "failed" && <p role="alert" style={{ margin: "0 0 8px", color: colors.danger, fontSize: "0.9rem" }}>That didn&apos;t work. Check your connection and try again.</p>}
+          <div style={{ ...cardStyle, padding: "2px 14px" }}>
+            {(allReminders ? reminders : reminders.slice(0, SHOWN)).map((a, i) => <ReminderRow key={a._id} alert={a} now={now} first={i === 0} />)}
+          </div>
+          <More hidden={reminders.length - SHOWN} open={allReminders} onClick={() => setAllReminders(!allReminders)} />
+        </section>
+      )}
+      {asking && <OutcomeSheet key={asking._id} alert={asking} now={now} onClose={closeSheet} />}
     </Screen>
   );
 }

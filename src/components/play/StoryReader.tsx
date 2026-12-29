@@ -10,6 +10,7 @@ import { BigButton, Pill, Stage, playCss as css, useScreenOn } from "./kit";
 
 export type Voice = "teddy" | "phone";
 const DARK_AFTER_MS = 20_000;
+const SLOW_MS = 15_000;
 
 /** Reads a story aloud, turning the pages by itself. Give it key={story.id}. */
 export function StoryReader({ story, startWith, childName, onMore, onClose }: { story: Story; startWith: Voice; childName?: string; onMore: () => void; onClose: () => void }) {
@@ -18,6 +19,7 @@ export function StoryReader({ story, startWith, childName, onMore, onClose }: { 
   const [playing, setPlaying] = useState(true);
   const [voice, setVoice] = useState(startWith);
   const [note, setNote] = useState("");
+  const [slow, setSlow] = useState(false); // the teddy is taking long to answer
   const [finished, setFinished] = useState(false);
   const [dark, setDark] = useState(false);
   const last = story.pages.length - 1;
@@ -63,6 +65,16 @@ export function StoryReader({ story, startWith, childName, onMore, onClose }: { 
     }, 1200); // a breath between pages
     return () => clearTimeout(id);
   });
+
+  const waiting = playing && voice === "teddy" && !teddy.reading;
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(id);
+      setSlow(false);
+    };
+  }, [waiting, page]);
 
   const pause = () => {
     setPlaying(false);
@@ -124,6 +136,7 @@ export function StoryReader({ story, startWith, childName, onMore, onClose }: { 
           <div style={{ textAlign: "center", fontSize: "0.9rem" }}>
             <div role="status">{status}</div>
             {note && <div style={{ color: "#FFE2A0" }}>{note}</div>}
+            {waiting && slow && <Pill onClick={() => change("phone")} style={{ margin: "8px auto" }}>📱 Read on this phone now</Pill>}
             <div style={{ opacity: 0.8 }}>Page {page + 1} of {last + 1}</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "22px" }}>

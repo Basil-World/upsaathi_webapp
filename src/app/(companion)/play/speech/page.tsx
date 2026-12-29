@@ -48,7 +48,7 @@ export default function SpeechPage() {
             <button key={s.id} type="button" aria-pressed={on} onClick={() => { setPicked(s.id); setLevel(null); }} style={{ font: "inherit", color: "inherit", cursor: "pointer", border: `3px solid ${on ? "#C93F24" : "transparent"}`, borderRadius: "24px", padding: "10px 10px 12px", background: s.color }}>
               <span aria-hidden style={{ display: "block", fontSize: "1.9rem", lineHeight: 1.2 }}>{s.icon}</span>
               <span style={{ display: "block", fontSize: "1.6rem", fontWeight: 800, lineHeight: 1.1 }}>{s.letter}</span>
-              <span style={{ display: "block", fontSize: "0.75rem", margin: "2px 0 5px" }}>{count ? `${count.right} of ${count.total}` : "New"}</span>
+              <span style={{ display: "block", fontSize: "0.82rem", margin: "2px 0 5px" }}>{count ? `${count.right} of ${count.total}` : "New"}</span>
               <Meter value={count?.right ?? 0} max={count?.total ?? 1} color="#C93F24" track="rgba(255,255,255,0.75)" />
             </button>
           );

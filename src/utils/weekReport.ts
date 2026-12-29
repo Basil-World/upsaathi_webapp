@@ -6,7 +6,9 @@ const PARTS = ["Night", "Morning", "Afternoon", "Evening"] as const; // 6 hours 
 
 export type Detections = {
   cries: number[];
-  falls: { id: string; at: number; checked: boolean }[];
+  falls: { id: string; at: number; checked: boolean; outcome?: string; note?: string }[];
+  reasons?: { at: number; outcome: string; note?: string }[]; // why the child cried, when a caregiver said
+  falseAlarms?: { at: number; type: string }[]; // not counted as cries or falls
   onlineHours: number[];
   trackedFrom: number | null;
 };
@@ -19,20 +21,29 @@ function midnight(now: number, daysAgo: number) {
   return d.getTime();
 }
 
-/** From when the report needs data: this week and the one before. The same value all day. */
-export const reportStart = (now: number) => midnight(now, 2 * DAYS - 1);
+/** From when the report needs data: these days and as many before. The same value all day. */
+export const reportStart = (now: number, days = DAYS) => midnight(now, 2 * days - 1);
 
-export function weekReport(data: Detections, now: number) {
-  const starts = Array.from({ length: DAYS }, (_, i) => midnight(now, DAYS - 1 - i));
-  const ends = [...starts.slice(1), Infinity];
+/** The last moment of an earlier report, `back` reports ago; 0 is the one running now. */
+export const reportEnd = (now: number, days: number, back: number) => (back === 0 ? now : midnight(now, back * days - 1) - 1);
+
+/** Cries and falls of the `days` days up to `now`, the last of them included. */
+export function weekReport(data: Detections, now: number, days = DAYS) {
+  const starts = Array.from({ length: days }, (_, i) => midnight(now, days - 1 - i));
+  const ends = [...starts.slice(1), now + 1];
+  const within = (t: number) => t >= starts[0] && t <= now;
   const inDay = (times: number[], i: number) => times.filter((t) => t >= starts[i] && t < ends[i]).length;
+  const from = reportStart(now, days);
+  // Half of today is compared with half of yesterday, not with all of it
+  const until = days === 1 ? now - 24 * HOUR_MS : starts[0];
   const count = (times: number[]) => {
     const perDay = starts.map((_, i) => inDay(times, i));
-    return { perDay, total: perDay.reduce((a, b) => a + b, 0), before: times.filter((t) => t < starts[0]).length };
+    return { perDay, total: perDay.reduce((a, b) => a + b, 0), before: times.filter((t) => t >= from && t < until).length };
   };
 
-  const cryParts = PARTS.map(() => 0);
-  for (const t of data.cries) if (t >= starts[0]) cryParts[Math.floor(new Date(t).getHours() / 6)]++;
+  const cryHours = Array.from({ length: 8 }, () => 0); // 3 hours each, from midnight
+  for (const t of data.cries) if (within(t)) cryHours[Math.floor(new Date(t).getHours() / 3)]++;
+  const cryParts = PARTS.map((_, i) => cryHours[2 * i] + cryHours[2 * i + 1]);
   const most = Math.max(...cryParts);
   const cryTotal = cryParts.reduce((a, b) => a + b, 0);
   const busiest = cryTotal >= 3 && cryParts.filter((n) => n === most).length === 1 ? PARTS[cryParts.indexOf(most)] : null;
@@ -49,24 +60,38 @@ export function weekReport(data: Detections, now: number) {
     return missed >= 2;
   });
 
+  const reasons = new Map<string, number>();
+  for (const r of data.reasons ?? []) if (within(r.at)) reasons.set(r.outcome, (reasons.get(r.outcome) ?? 0) + 1);
+
   return {
     days: starts,
+    reasons: [...reasons].map(([outcome, count]) => ({ outcome, count })).sort((a, b) => b.count - a.count),
+    notes: (data.reasons ?? []).filter((r) => within(r.at) && r.note),
+    falseAlarms: (data.falseAlarms ?? []).filter((f) => within(f.at)).length,
     cries: count(data.cries),
     falls: count(data.falls.map((f) => f.at)),
-    fallList: data.falls.filter((f) => f.at >= starts[0]),
+    fallList: data.falls.filter((f) => within(f.at)),
     cryParts: PARTS.map((name, i) => ({ name, count: cryParts[i] })),
+    cryHours,
     busiest,
     offlineDays,
     fullyTracked: trackedFrom !== null && trackedFrom <= starts[0],
     trackedFrom,
+    // Without this, a time before the teddy was recorded would look like a time without cries
+    comparable: trackedFrom !== null && trackedFrom <= from + (days === 1 ? 0 : 24 * HOUR_MS),
   };
 }
 
 export type WeekReport = ReturnType<typeof weekReport>;
 
-export function comparedText({ total, before }: { total: number; before: number }) {
-  if (total === before) return "Same as the week before";
-  return `${Math.abs(total - before)} ${total < before ? "fewer" : "more"} than the week before`;
+export function comparedText({ total, before }: { total: number; before: number }, period = "the week before", comparable = true) {
+  if (!comparable) return "Nothing earlier to compare yet";
+  if (total === before) return `Same as ${period}`;
+  return `${Math.abs(total - before)} ${total < before ? "fewer" : "more"} than ${period}`;
 }
+
+/** One number per week, for reports too long to show each day. */
+export const perWeek = (perDay: number[]) =>
+  Array.from({ length: perDay.length / DAYS }, (_, w) => perDay.slice(w * DAYS, (w + 1) * DAYS).reduce((a, b) => a + b, 0));
 
 export const dayName = (ms: number, style: "narrow" | "short" | "long" = "short") => new Date(ms).toLocaleDateString([], { weekday: style });

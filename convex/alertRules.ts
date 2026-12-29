@@ -9,3 +9,26 @@ const REPEAT_WINDOW_MS: Record<string, number> = {
 };
 
 export const repeatWindowMs = (type: string) => REPEAT_WINDOW_MS[type] ?? 0;
+
+// What a caregiver can answer to "What happened?". `counts: false` keeps an alert out of the
+// report, because nothing happened to the child.
+type Outcome = { label: string; icon: string; counts: boolean };
+const FALSE_ALARM = (label: string): Outcome => ({ label, icon: "🔕", counts: false });
+export const OUTCOMES: Record<string, Record<string, Outcome>> = {
+  fall_detection: {
+    child_fell: { label: "My child fell", icon: "🧒", counts: true },
+    teddy_dropped: { label: "Only the teddy fell", icon: "🧸", counts: false },
+    false_alarm: FALSE_ALARM("Nothing happened"),
+  },
+  cry_detection: {
+    hungry: { label: "Hungry or thirsty", icon: "🍽️", counts: true },
+    tired: { label: "Tired", icon: "😴", counts: true },
+    unwell: { label: "Pain or unwell", icon: "🤒", counts: true },
+    upset: { label: "Upset or scared", icon: "🫂", counts: true },
+    other: { label: "Something else", icon: "💬", counts: true },
+    false_alarm: FALSE_ALARM("Was not crying"),
+  },
+};
+
+export const outcomeOf = (type: string, outcome?: string): Outcome | undefined =>
+  outcome === undefined ? undefined : OUTCOMES[type]?.[outcome];

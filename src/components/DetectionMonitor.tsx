@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
+import { outcomeOf } from "../../convex/alertRules";
 import type { FunctionReference } from "convex/server";
 import { CheckCircle2, ChevronLeft, Phone, UserPlus } from "lucide-react";
 import { api } from "../../convex/_generated/api";
@@ -12,8 +13,9 @@ import { announceOnce } from "@/utils/alertMemory";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { telHref } from "@/utils/emergencyContact";
 import { teddyStatus } from "@/utils/teddyStatus";
+import { OutcomeSheet } from "@/components/OutcomeSheet";
 import { NotificationsHint } from "@/components/PhoneNotifications";
-import { Contained, EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
+import { Contained, EmptyState, PageHeader, Screen, buttonStyle, cardStyle, listCardStyle, colors } from "@/components/ui";
 
 type HistoryQuery = FunctionReference<"query", "public", Record<string, never>, Doc<"alerts">[]>;
 
@@ -39,6 +41,9 @@ export function DetectionMonitor(props: {
   const [showAll, setShowAll] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [asking, setAsking] = useState<Doc<"alerts"> | null>(null); // "What happened?"
+  const [confirming, setConfirming] = useState(false);
+  const closeSheet = useCallback(() => setAsking(null), []);
 
   const alerts = useQuery(api.alerts.getAlerts);
   const history = useQuery(props.historyQuery, {});
@@ -57,6 +62,8 @@ export function DetectionMonitor(props: {
     setFailed(false);
     try {
       await resolveAllOfType({ type });
+      setConfirming(false);
+      if (active) setAsking(active); // only after it is saved: answering is optional
     } catch {
       setFailed(true);
     } finally {
@@ -82,7 +89,7 @@ export function DetectionMonitor(props: {
           <h1 style={{ margin: "0 0 8px", fontSize: "1.8rem", color: "#f8f8f8" }}>{props.alarmTitle}</h1>
           <p style={{ margin: "0 0 14px", color: "#9ca3af" }}>{props.alarmText}</p>
           <p style={{ margin: 0, fontSize: "0.85rem", color: "#9ca3af", lineHeight: 1.6 }}>
-            First at {formatWhen(active.timestamp, now)} · last {formatAgo(lastSeenAt(active), now)}
+            First at {formatWhen(active.timestamp, now)} · latest {formatAgo(lastSeenAt(active), now)}
             <br />
             {(active.count ?? 1) > 1 ? `Detected ${active.count} times` : "Detected once"}
             {active.confidence !== undefined && ` · ${Math.round(active.confidence * 100)}% confidence`}
@@ -133,16 +140,26 @@ export function DetectionMonitor(props: {
         <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "10px" }}>
           <div style={{ fontWeight: 700, color: "var(--text-main)" }}>{unchecked} not checked yet</div>
           {saveError}
-          <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success", { full: true }), opacity: resolving ? 0.6 : 1 }}>
-            <CheckCircle2 size={20} /> {resolving ? "Saving…" : props.checkedLabel}
-          </button>
+          {confirming ? (
+            <>
+              <p role="status" style={{ margin: 0, fontSize: "0.9rem" }}>Mark {unchecked === 1 ? "it" : `all ${unchecked}`} as checked? You can still say what happened below.</p>
+              <div style={{ display: "flex", gap: "10px" }}>
+                <button onClick={() => setConfirming(false)} disabled={resolving} style={{ ...buttonStyle("secondary"), flex: 1 }}>Not yet</button>
+                <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success"), flex: 1 }}>{resolving ? "Saving…" : "Yes, checked"}</button>
+              </div>
+            </>
+          ) : (
+            <button onClick={() => setConfirming(true)} style={buttonStyle("success", { full: true })}>
+              <CheckCircle2 size={20} /> {props.checkedLabel}
+            </button>
+          )}
         </div>
       )}
 
       <Contained fallback={null}><NotificationsHint /></Contained>
       {!contact && (
         <Link href="/profile#contact" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", backgroundColor: colors.warningSoft, color: "#92400E", fontSize: "0.9rem" }}>
-          <UserPlus size={20} /> Add an emergency contact so you can call them from an alert.
+          <UserPlus size={20} style={{ flexShrink: 0 }} /> Add an emergency contact so you can call them from an alert.
         </Link>
       )}
 
@@ -154,21 +171,23 @@ export function DetectionMonitor(props: {
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           {rows.map((a) => (
-            <div key={a._id} style={{ ...cardStyle, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+            <button key={a._id} onClick={() => setAsking(a)} style={{ ...listCardStyle, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", border: "none", font: "inherit", color: "inherit", textAlign: "left", cursor: "pointer" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
                 <Icon size={18} color={a.resolved ? colors.muted : colors.danger} style={{ flexShrink: 0 }} />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: "0.9rem", fontWeight: 600, color: "var(--text-main)" }}>
                     {props.eventLabel}{(a.count ?? 1) > 1 ? ` · ${a.count} times` : ""}
                   </div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-                    {a.resolved ? "Checked" : "Not checked yet"}
-                    {a.confidence !== undefined && ` · ${Math.round(a.confidence * 100)}%`}
+                  <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+                    {outcomeOf(a.type, a.outcome)?.label ?? (a.resolved ? "Checked" : "Not checked yet")}
+                    {a.confidence !== undefined && ` · ${Math.round(a.confidence * 100)}% sure`}
                   </div>
+                  {a.note && <div style={{ fontSize: "0.82rem", overflowWrap: "anywhere" }}>{a.note}</div>}
+                  {!a.outcome && <div style={{ fontSize: "0.82rem", fontWeight: 600, color: colors.primary }}>Say what happened</div>}
                 </div>
               </div>
-              <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{formatWhen(a.timestamp, now)}</span>
-            </div>
+              <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{formatWhen(a.timestamp, now)}</span>
+            </button>
           ))}
           {history.length > 5 && (
             <button onClick={() => setShowAll(!showAll)} style={buttonStyle("secondary", { full: true, small: true })}>
@@ -177,6 +196,7 @@ export function DetectionMonitor(props: {
           )}
         </div>
       )}
+      {asking && <OutcomeSheet key={asking._id} alert={asking} now={now} onClose={closeSheet} />}
     </Screen>
   );
 }

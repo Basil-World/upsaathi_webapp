@@ -23,6 +23,7 @@ export default defineSchema({
     repeatDaily: v.optional(v.boolean()),
     scheduledJobId: v.optional(v.id("_scheduled_functions")),
     lastFiredAt: v.optional(v.number()),
+    missedAt: v.optional(v.number()), // the last time, when the teddy could not say it
   }),
   alerts: defineTable({
     type: v.string(), // e.g., 'cry_detection'
@@ -39,6 +40,9 @@ export default defineSchema({
     confidence: v.optional(v.number()), // highest model score seen, 0..1
     resolvedAt: v.optional(v.number()),
     test: v.optional(v.boolean()), // simulated by the /status dashboard
+    // What a caregiver found when they checked: a key of OUTCOMES in alertRules.ts
+    outcome: v.optional(v.string()),
+    note: v.optional(v.string()),
   })
     .index("by_resolved", ["resolved"])
     .index("by_type", ["type"])
@@ -144,6 +148,7 @@ export default defineSchema({
     rssi: v.optional(v.number()),
     firmware: v.optional(v.string()),
     uptimeMs: v.optional(v.number()),
+    offlineNotifiedAt: v.optional(v.number()), // phones were told it is offline (health.checkTeddy)
   }).index("by_deviceId", ["deviceId"]),
   // One row for each hour the teddy was connected (reports.ts)
   teddy_online_hours: defineTable({

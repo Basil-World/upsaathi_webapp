@@ -48,7 +48,7 @@ export default function ProgressPage() {
         <h2 style={{ fontSize: "1.1rem", marginBottom: "10px" }}>Stars each day</h2>
         <div style={{ display: "flex", justifyContent: "space-between" }}>
           {days.map((d) => (
-            <div key={d.from} style={{ textAlign: "center", fontSize: "0.8rem" }}>
+            <div key={d.from} style={{ textAlign: "center", fontSize: "0.82rem" }}>
               <div style={{ width: "38px", height: "38px", borderRadius: "50%", display: "grid", placeItems: "center", marginBottom: "3px", fontSize: "1.05rem", fontWeight: 800, background: d.stars ? "#FFC83D" : "#EEF4FD" }}>{d.stars}</div>
               {d.from === dayStart(now) ? "Today" : new Date(d.from).toLocaleDateString("en-IN", { weekday: "short" })}
             </div>

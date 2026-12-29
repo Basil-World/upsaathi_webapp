@@ -32,6 +32,7 @@ import type * as signs from "../signs.js";
 import type * as speaker from "../speaker.js";
 import type * as stories from "../stories.js";
 import type * as storyData from "../storyData.js";
+import type * as teddyId from "../teddyId.js";
 
 import type {
   ApiFromModules,
@@ -64,6 +65,7 @@ declare const fullApi: ApiFromModules<{
   speaker: typeof speaker;
   stories: typeof stories;
   storyData: typeof storyData;
+  teddyId: typeof teddyId;
 }>;
 
 /**

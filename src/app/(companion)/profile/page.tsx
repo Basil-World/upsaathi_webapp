@@ -41,7 +41,7 @@ function ChildCard() {
             Age (optional)
             <input style={inputStyle} type="number" inputMode="numeric" min={0} max={18} step={1} value={draft.age} onChange={(e) => setDraft({ ...draft, age: e.target.value })} />
           </label>
-          <p style={{ margin: 0, fontSize: "0.8rem" }}>The app has no login yet, so anyone with its link can see this. A nickname is best.</p>
+          <p style={{ margin: 0, fontSize: "0.82rem" }}>The app has no login yet, so anyone with its link can see this. A nickname is best.</p>
           {state === "failed" && <p role="alert" style={{ margin: 0, fontSize: "0.85rem", color: colors.danger }}>That didn&apos;t save. Check your connection and try again.</p>}
           <div style={{ display: "flex", gap: "8px" }}>
             <button type="button" onClick={() => { setDraft(null); setState("idle"); }} style={{ ...buttonStyle("secondary", { small: true }), flex: 1 }}>Cancel</button>
@@ -54,11 +54,8 @@ function ChildCard() {
         <>
           <div style={{ fontSize: "1.25rem", fontWeight: 800, overflowWrap: "anywhere" }}>{profile === undefined ? "Loading…" : (profile?.name ?? "Your child")}</div>
           {profile?.age !== undefined && <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)" }}>Age {profile.age}</div>}
-          {profile !== undefined && (
-            <button onClick={() => setDraft({ name: profile?.name ?? "", age: profile?.age?.toString() ?? "" })} style={{ ...buttonStyle(profile ? "secondary" : "primary", { small: true }), marginTop: "12px" }}>
-              {profile ? "Edit" : "Add your child"}
-            </button>
-          )}
+          {profile === null && <Link href="/welcome" style={{ ...buttonStyle("primary", { small: true }), marginTop: "12px", textDecoration: "none" }}>Add your child</Link>}
+          {profile && <button onClick={() => setDraft({ name: profile.name, age: profile.age?.toString() ?? "" })} style={{ ...buttonStyle("secondary", { small: true }), marginTop: "12px" }}>Edit</button>}
         </>
       )}
     </div>
@@ -78,7 +75,7 @@ export default function ProfilePage() {
       <h2 style={heading}>Reports</h2>
       <Link href="/report" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", color: "inherit", textDecoration: "none" }}>
         <BarChart3 size={22} color={colors.primary} style={{ flexShrink: 0 }} />
-        <span style={{ flex: 1, fontWeight: 600 }}>Weekly report</span>
+        <span style={{ flex: 1, fontWeight: 600 }}>Report for parents, teachers and doctors</span>
         <ChevronRight size={20} color={colors.muted} />
       </Link>
     </Screen>

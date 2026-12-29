@@ -13,7 +13,7 @@ export default function CryDetectionPage() {
       alarmTitle="Cry Detected!"
       alarmText="Please check on your child."
       spokenAlarm="Distress signal detected. Baby is crying."
-      checkedLabel="I've checked on the baby"
+      checkedLabel="I've checked on my child"
       eventLabel="Crying"
       icon={Activity}
       historyQuery={api.alerts.getCryHistory}

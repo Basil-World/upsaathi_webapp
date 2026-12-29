@@ -19,8 +19,8 @@ export function EmergencyContact() {
         <Phone size={22} color={colors.primary} style={{ flexShrink: 0 }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 600 }}>Emergency contact</div>
-          <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {hasContact ? [saved.name, saved.phone].filter(Boolean).join(" · ") : "Not set. Used by the alarm's Call button"}
+          <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {hasContact ? [saved.name, saved.phone].filter(Boolean).join(" · ") : "Not set yet"}
           </div>
         </div>
         {!editing && (

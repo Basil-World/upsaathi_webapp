@@ -3,6 +3,7 @@
 import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
+import { pushKind } from "./push";
 import { generateVAPIDKeys, sendNotification, WebPushError } from "web-push";
 
 const SUBJECT = "https://upsaathi-webapp.vercel.app"; // who sends these, required by the push services
@@ -10,9 +11,14 @@ const KEEP_TRYING_S = 60 * 60; // a phone that is off still gets the alert if it
 const TIMEOUT_MS = 10_000;
 const RETRY_AFTER_MS = [5_000, 30_000];
 
+// `tag`: a newer notification with the same tag replaces the older one on the phone
 const MESSAGES = {
   cry_detection: { title: "Crying detected", body: "Please check on your child.", url: "/cry-detection" },
   fall_detection: { title: "Fall detected", body: "Please check on your child right away.", url: "/fall-detection" },
+  fall_unanswered: { title: "Fall not checked yet", body: "Nobody has answered this fall alert.", url: "/fall-detection", tag: "fall_detection" },
+  teddy_offline: { title: "Teddy is offline", body: "You won't get cry or fall alerts. Check its power and Wi-Fi.", url: "/devices", tag: "teddy_connection" },
+  teddy_online: { title: "Teddy is back", body: "It is listening again.", url: "/", tag: "teddy_connection" },
+  reminder_missed: { title: "The teddy missed a reminder", body: "It was offline at the time:", url: "/reminders" },
   test: { title: "Notifications are on", body: "You'll be told about crying and falls here.", url: "/profile" },
 };
 
@@ -28,16 +34,19 @@ export const publicKey = action({
 
 export const send = internalAction({
   args: {
-    kind: v.union(v.literal("cry_detection"), v.literal("fall_detection"), v.literal("test")),
+    kind: pushKind,
     timestamp: v.number(),
     endpoint: v.optional(v.string()), // only this phone (tests and retries)
     attempt: v.optional(v.number()),
+    detail: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const keys = await ctx.runQuery(internal.push.getKeys, {});
     if (!keys) return;
     const phones = await ctx.runQuery(internal.push.listPhones, { endpoint: args.endpoint });
-    const payload = JSON.stringify({ ...MESSAGES[args.kind], tag: args.kind, timestamp: args.timestamp });
+    const message = MESSAGES[args.kind];
+    const body = args.detail ? `${message.body} ${args.detail}` : message.body;
+    const payload = JSON.stringify({ tag: args.kind, ...message, body, timestamp: args.timestamp });
     const attempt = args.attempt ?? 0;
 
     await Promise.all(

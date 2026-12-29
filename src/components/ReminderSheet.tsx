@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
 import { Volume2, X } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import type { Doc } from "../../convex/_generated/dataModel";
 import { dayLabel, isoDate, nextHour } from "@/utils/reminderList";
 import { buttonStyle, colors, inputStyle, roundIconButton } from "@/components/ui";
 
@@ -24,6 +25,8 @@ const ICONS = [...QUICK.map((q) => q.icon), "🚽", "🛒", "📖", "⏰"];
 const labelStyle: React.CSSProperties = { display: "block", fontSize: "0.85rem", fontWeight: 600, color: "#475569", marginBottom: "6px" };
 
 export const chipStyle = (on: boolean): React.CSSProperties => ({
+  minHeight: "44px",
+  minWidth: "44px",
   padding: "8px 13px",
   borderRadius: "999px",
   border: "none",
@@ -33,7 +36,8 @@ export const chipStyle = (on: boolean): React.CSSProperties => ({
   cursor: "pointer",
   whiteSpace: "nowrap",
   flexShrink: 0,
-  backgroundColor: on ? colors.primary : "#EEF2F7",
+  backgroundColor: on ? colors.primary : "rgba(255,255,255,0.8)",
+  boxShadow: on ? undefined : "inset 0 0 0 1px rgba(0,89,153,0.2)",
   color: on ? "#fff" : "#475569",
 });
 
@@ -44,10 +48,16 @@ const toFireAt = (iso: string, time: string) => {
   return new Date(year, month - 1, day, hour, minute, 0, 0).getTime();
 };
 
-/** New reminder, from the bottom of the screen. */
-export function ReminderSheet({ onClose }: { onClose: () => void }) {
+/** The form as it was. A finished reminder keeps its time, but starts from today. */
+function startFrom({ title, icon, type, repeatDaily = false, time, fireAt = 0 }: Doc<"reminders">) {
+  return { title, icon, type, repeatDaily, time, rawDate: isoDate(new Date(Math.max(fireAt, Date.now()))) };
+}
+
+/** New reminder, or changes to one, from the bottom of the screen. */
+export function ReminderSheet({ reminder, onClose }: { reminder?: Doc<"reminders">; onClose: () => void }) {
+  const updateReminder = useMutation(api.reminders.updateReminder);
   const addReminder = useMutation(api.reminders.addReminder);
-  const [form, setForm] = useState(() => ({ title: "", icon: "⏰", type: REMINDER_TYPES[0], repeatDaily: false, ...nextHour(Date.now()) }));
+  const [form, setForm] = useState(() => ({ title: "", icon: "⏰", type: REMINDER_TYPES[0], repeatDaily: false, ...nextHour(Date.now()), ...(reminder && startFrom(reminder)) }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const change = (part: Partial<typeof form>) => setForm((f) => ({ ...f, ...part }));
@@ -70,7 +80,7 @@ export function ReminderSheet({ onClose }: { onClose: () => void }) {
     setError(null);
     const fireAt = toFireAt(form.rawDate, form.time);
     try {
-      await addReminder({
+      const fields = {
         title: form.title,
         time: form.time,
         date: form.repeatDaily ? "Every day" : dayLabel(fireAt, 0), // now = 0: always the date, never "Today"
@@ -78,7 +88,8 @@ export function ReminderSheet({ onClose }: { onClose: () => void }) {
         type: form.type,
         fireAt,
         repeatDaily: form.repeatDaily,
-      });
+      };
+      await (reminder ? updateReminder({ id: reminder._id, ...fields }) : addReminder(fields));
       onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -89,9 +100,9 @@ export function ReminderSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <div onClick={(e) => e.target === e.currentTarget && onClose()} style={{ position: "fixed", inset: 0, backgroundColor: "rgba(15,23,42,0.5)", display: "flex", alignItems: "flex-end", justifyContent: "center", zIndex: 9999 }}>
-      <form role="dialog" aria-modal="true" aria-label="New reminder" onSubmit={save} style={{ backgroundColor: "#fff", borderRadius: "28px 28px 0 0", padding: "20px 20px 0", width: "100%", maxWidth: "480px", maxHeight: "92dvh", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px" }}>
+      <form role="dialog" aria-modal="true" aria-label={reminder ? "Change reminder" : "New reminder"} onSubmit={save} style={{ backgroundColor: "#fff", borderRadius: "28px 28px 0 0", padding: "20px 20px 0", width: "100%", maxWidth: "480px", maxHeight: "92dvh", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <h2 style={{ margin: 0, fontSize: "1.25rem" }}>New reminder</h2>
+          <h2 style={{ margin: 0, fontSize: "1.25rem" }}>{reminder ? "Change reminder" : "New reminder"}</h2>
           <button type="button" onClick={onClose} aria-label="Close" style={roundIconButton}><X size={20} /></button>
         </div>
 
@@ -99,7 +110,7 @@ export function ReminderSheet({ onClose }: { onClose: () => void }) {
           {QUICK.map((q) => {
             const on = form.title === q.title;
             return (
-              <button key={q.title} type="button" aria-pressed={on} onClick={() => change(q)} style={{ font: "inherit", fontSize: "0.75rem", fontWeight: 600, color: "var(--text-main)", padding: "10px 2px 8px", borderRadius: "16px", border: `2px solid ${on ? colors.primary : "transparent"}`, backgroundColor: on ? colors.primarySoft : "#F8FAFC", cursor: "pointer" }}>
+              <button key={q.title} type="button" aria-pressed={on} onClick={() => change(q)} style={{ font: "inherit", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)", padding: "10px 2px 8px", borderRadius: "16px", border: `2px solid ${on ? colors.primary : "transparent"}`, backgroundColor: on ? colors.primarySoft : "#F8FAFC", cursor: "pointer" }}>
                 <span aria-hidden style={{ display: "block", fontSize: "1.5rem", lineHeight: 1.3 }}>{q.icon}</span>
                 {q.title}
               </button>
@@ -147,14 +158,14 @@ export function ReminderSheet({ onClose }: { onClose: () => void }) {
         </div>
 
         {form.title.trim() && (
-          <div style={{ display: "flex", gap: "10px", padding: "12px 14px", borderRadius: "14px", backgroundColor: colors.primarySoft, color: "#3730A3", fontSize: "0.9rem" }}>
+          <div style={{ display: "flex", gap: "10px", padding: "12px 14px", borderRadius: "14px", backgroundColor: colors.primarySoft, color: "#004E87", fontSize: "0.9rem" }}>
             <Volume2 size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
             <span>The teddy will say: &ldquo;It is {form.time}, time for {form.title.trim()}&rdquo;</span>
           </div>
         )}
         <div style={{ position: "sticky", bottom: 0, margin: "0 -20px", padding: "10px 20px calc(16px + env(safe-area-inset-bottom))", backgroundColor: "#fff" }}>
           {error && <div role="alert" style={{ color: colors.danger, fontSize: "0.9rem", marginBottom: "8px" }}>{error}</div>}
-          <button type="submit" disabled={saving} style={buttonStyle("primary", { full: true })}>{saving ? "Saving…" : "Save reminder"}</button>
+          <button type="submit" disabled={saving} style={buttonStyle("primary", { full: true })}>{saving ? "Saving…" : reminder ? "Save changes" : "Save reminder"}</button>
         </div>
       </form>
     </div>
