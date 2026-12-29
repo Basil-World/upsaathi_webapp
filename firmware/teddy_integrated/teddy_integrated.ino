@@ -47,6 +47,9 @@
 #include <math.h>
 #include <string.h>
 #include "secrets.h"
+#ifndef TEDDY_KEY  // secrets.h from before keys existed
+#define TEDDY_KEY ""
+#endif
 #include "wav_pcm_player.h"
 
 #if !defined(EI_CLASSIFIER_SENSOR) || EI_CLASSIFIER_SENSOR != EI_CLASSIFIER_SENSOR_MICROPHONE
@@ -432,6 +435,10 @@ static void logHttpFailure(const char *operation, int code, HTTPClient &http, Wi
   }
   logMemory(operation);
 }
+// Tells Convex which teddy this is. Only for Convex's own addresses, never for audio_url.
+static void addTeddyKey(HTTPClient &http) {
+  if (strlen(TEDDY_KEY) > 0) http.addHeader("x-teddy-key", TEDDY_KEY);
+}
 static bool postJson(const char *path, const String &body) {
   NetworkPause pause;
   if (!pause.ok() || WiFi.status() != WL_CONNECTED) return false;
@@ -439,6 +446,7 @@ static bool postJson(const char *path, const String &body) {
   configureHttp(http, httpsClient);
   if (!http.begin(httpsClient, String(BASE_URL) + path)) return false;
   http.addHeader("Content-Type", "application/json");
+  addTeddyKey(http);
   const int code = http.POST(body);
   const bool ok = code >= 200 && code < 300;
   if (ok) Serial.printf("[NET] POST %s -> %d\n", path, code);
@@ -463,6 +471,7 @@ static bool do_hardware_sync(Command &command) {
   snprintf(url, sizeof(url), "%s/api/hardware-sync?device=%s&rssi=%d&fw=%s&uptime=%lu",
            BASE_URL, DEVICE_ID, WiFi.RSSI(), FW_VERSION, static_cast<unsigned long>(millis()));
   if (!http.begin(httpsClient, url)) { Serial.println("[SYNC] http.begin failed"); return false; }
+  addTeddyKey(http);
   const int code = http.GET();
   if (code != HTTP_CODE_OK) {
     logHttpFailure("hardware-sync", code, http, httpsClient);

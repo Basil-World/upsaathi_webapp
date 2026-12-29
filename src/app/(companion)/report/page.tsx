@@ -97,7 +97,7 @@ function MedicineRecord({ report, now }: { report: WeekReport; now: number }) {
                 </span>
                 <span style={{ textAlign: "right", fontWeight: 600, color: colour }}>
                   {outcomeOf("reminder", m.outcome)?.label ?? "No answer"}
-                  {m.answeredAt !== undefined && <span style={{ display: "block", fontSize: "0.82rem", fontWeight: 400, color: "#475569" }}>marked {formatWhen(m.answeredAt, m.at)}</span>}
+                  {m.answeredAt !== undefined && <span style={{ display: "block", fontSize: "0.82rem", fontWeight: 400, color: "#475569" }}>marked {formatWhen(m.answeredAt, m.at)}{m.answeredBy && ` by ${m.answeredBy}`}</span>}
                 </span>
               </button>
               {open === m.id && <div className="no-print" style={{ padding: "4px 0 12px" }}><MedicineAnswer id={m.id as Id<"alerts">} name={m.name} outcome={m.outcome} onSaved={() => setOpen(null)} /></div>}

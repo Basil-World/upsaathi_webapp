@@ -10,6 +10,7 @@ import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { clearsText, formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow, waitingCount } from "@/utils/alertDisplay";
 import { announceOnce } from "@/utils/alertMemory";
+import { useDemo } from "@/demo/demoMode";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { telHref } from "@/utils/emergencyContact";
 import { teddyStatus } from "@/utils/teddyStatus";
@@ -37,6 +38,7 @@ export function DetectionMonitor(props: {
 }) {
   const { type, icon: Icon } = props;
   const now = useNow(5_000);
+  const demo = useDemo();
   const savedContact = useEmergencyContact();
   const [showAll, setShowAll] = useState(false);
   const [resolving, setResolving] = useState(false);
@@ -158,7 +160,7 @@ export function DetectionMonitor(props: {
       )}
 
       <Contained fallback={null}><NotificationsHint /></Contained>
-      {!contact && (
+      {!contact && !demo && (
         <Link href="/profile#contact" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", backgroundColor: colors.warningSoft, color: "#92400E", fontSize: "0.9rem" }}>
           <UserPlus size={20} style={{ flexShrink: 0 }} /> Add an emergency contact so you can call them from an alert.
         </Link>

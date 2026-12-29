@@ -4,6 +4,7 @@ import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { pushKind } from "./push";
+import { vScope } from "./access";
 import { generateVAPIDKeys, sendNotification, WebPushError } from "web-push";
 
 const SUBJECT = "https://upsaathi-webapp.vercel.app"; // who sends these, required by the push services
@@ -26,6 +27,7 @@ const MESSAGES = {
 export const publicKey = action({
   args: {},
   handler: async (ctx): Promise<string> => {
+    await ctx.runQuery(internal.access.check, {});
     const existing = await ctx.runQuery(internal.push.getKeys, {});
     if (existing) return existing.publicKey;
     return await ctx.runMutation(internal.push.saveKeys, generateVAPIDKeys());
@@ -34,6 +36,7 @@ export const publicKey = action({
 
 export const send = internalAction({
   args: {
+    teddy: vScope,
     kind: pushKind,
     timestamp: v.number(),
     endpoint: v.optional(v.string()), // only this phone (tests and retries)
@@ -43,7 +46,7 @@ export const send = internalAction({
   handler: async (ctx, args) => {
     const keys = await ctx.runQuery(internal.push.getKeys, {});
     if (!keys) return;
-    const phones = await ctx.runQuery(internal.push.listPhones, { endpoint: args.endpoint });
+    const phones = await ctx.runQuery(internal.push.listPhones, { teddy: args.teddy, endpoint: args.endpoint });
     const message = MESSAGES[args.kind];
     const body = args.detail ? `${message.body} ${args.detail}` : message.body;
     const payload = JSON.stringify({ tag: args.kind, ...message, body, timestamp: args.timestamp });

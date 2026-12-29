@@ -36,6 +36,7 @@ DEFAULTS: dict[str, Any] = {
     "base_url": "",
     "device_id": "teddy-001",
     "upload_token": "",
+    "teddy_key": "",  # this teddy's own key, from the software team
     "camera": 0,
     "width": 640,
     "height": 480,
@@ -84,8 +85,10 @@ def http(cfg: dict[str, Any], method: str, path_or_url: str, body: Optional[byte
          headers: Optional[dict[str, str]] = None, timeout: float = 15) -> tuple[int, bytes]:
     url = path_or_url if path_or_url.startswith("http") else cfg["base_url"] + path_or_url
     req = urllib.request.Request(url, data=body, method=method, headers=dict(headers or {}))
-    if cfg.get("upload_token") and not path_or_url.startswith("http"):
-        req.add_header("x-upload-token", cfg["upload_token"])
+    if not path_or_url.startswith("http"):  # only ever sent to our own server
+        for header, setting in (("x-upload-token", "upload_token"), ("x-teddy-key", "teddy_key")):
+            if cfg.get(setting):
+                req.add_header(header, cfg[setting])
     ctx = ssl._create_unverified_context() if cfg.get("insecure_tls") else None
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as res:

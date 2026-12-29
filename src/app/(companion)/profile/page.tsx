@@ -3,8 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
-import { BarChart3, ChevronRight, UserRound } from "lucide-react";
+import { BarChart3, ChevronRight, ShieldCheck, UserRound } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
+import { Family } from "@/components/FamilyCard";
+import { useDemo } from "@/demo/demoMode";
 import { EmergencyContact } from "@/components/EmergencyContact";
 import { PhoneNotifications } from "@/components/PhoneNotifications";
 import { Contained, EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
@@ -41,7 +43,7 @@ function ChildCard() {
             Age (optional)
             <input style={inputStyle} type="number" inputMode="numeric" min={0} max={18} step={1} value={draft.age} onChange={(e) => setDraft({ ...draft, age: e.target.value })} />
           </label>
-          <p style={{ margin: 0, fontSize: "0.82rem" }}>The app has no login yet, so anyone with its link can see this. A nickname is best.</p>
+          <p style={{ margin: 0, fontSize: "0.85rem" }}>A nickname is enough.</p>
           {state === "failed" && <p role="alert" style={{ margin: 0, fontSize: "0.85rem", color: colors.danger }}>That didn&apos;t save. Check your connection and try again.</p>}
           <div style={{ display: "flex", gap: "8px" }}>
             <button type="button" onClick={() => { setDraft(null); setState("idle"); }} style={{ ...buttonStyle("secondary", { small: true }), flex: 1 }}>Cancel</button>
@@ -64,18 +66,31 @@ function ChildCard() {
 
 const heading = { margin: "6px 2px -6px", fontSize: "1rem" } as const;
 
+const rowLink = { ...cardStyle, display: "flex", alignItems: "center", gap: "12px", color: "inherit", textDecoration: "none" } as const;
+
 export default function ProfilePage() {
+  const demo = useDemo();
   return (
     <Screen>
       <PageHeader title="Profile" backHref="/" />
       <Contained fallback={<EmptyState>Your child&apos;s details aren&apos;t available right now.</EmptyState>}><ChildCard /></Contained>
-      <h2 style={heading}>This phone</h2>
-      <EmergencyContact />
-      <Contained fallback={null}><PhoneNotifications /></Contained>
+      {!demo && (
+        <>
+          <h2 style={heading}>This phone</h2>
+          <EmergencyContact />
+          <Contained fallback={null}><PhoneNotifications /></Contained>
+        </>
+      )}
       <h2 style={heading}>Reports</h2>
-      <Link href="/report" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", color: "inherit", textDecoration: "none" }}>
+      <Link href="/report" style={rowLink}>
         <BarChart3 size={22} color={colors.primary} style={{ flexShrink: 0 }} />
         <span style={{ flex: 1, fontWeight: 600 }}>Report for parents, teachers and doctors</span>
+        <ChevronRight size={20} color={colors.muted} />
+      </Link>
+      {!demo && <Contained fallback={null}><Family /></Contained>}
+      <Link href="/privacy" style={rowLink}>
+        <ShieldCheck size={22} color={colors.primary} style={{ flexShrink: 0 }} />
+        <span style={{ flex: 1, fontWeight: 600 }}>How we handle your data</span>
         <ChevronRight size={20} color={colors.muted} />
       </Link>
     </Screen>

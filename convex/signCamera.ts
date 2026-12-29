@@ -6,6 +6,8 @@ import { v } from "convex/values";
 import { queueSpeech } from "./speaker";
 import { loadSignSet, storeSamples } from "./signs";
 import { SignClassifier, type SignExample } from "./signClassifier";
+import { getOwn, requireScope, vScope, type Scope } from "./access";
+import { NOT_RECOGNISED_SPEECH } from "./phrases";
 import { STARTER_ASPECT, STARTER_SIGNS } from "./signTemplates";
 
 // Sign reading with the teddy's ESP32-CAM:
@@ -52,7 +54,7 @@ const NO_ENGINE_ERROR =
 
 // Below this the teddy says it couldn't read the sign instead of guessing
 export const MIN_SPEAK_CONFIDENCE = 0.15;
-export const NOT_RECOGNISED_SPEECH = "Sorry, I couldn't read that sign. Please try again.";
+export { NOT_RECOGNISED_SPEECH };
 const TEACH_FRAMES = 10;
 
 // Each sequence costs photo storage and speech, so nobody can start them without end
@@ -60,10 +62,10 @@ export const LIMIT_WINDOW_MS = 10 * 60 * 1000;
 export const MAX_READINGS = 20;
 export const MAX_TEACHINGS = 40; // teaching a few signs takes many short recordings
 
-async function tooManyCaptures(ctx: MutationCtx, teaching: boolean, now: number) {
+async function tooManyCaptures(ctx: MutationCtx, scope: Scope, teaching: boolean, now: number) {
   const recent = await ctx.db
     .query("sign_captures")
-    .withIndex("by_createdAt", (q) => q.gt("createdAt", now - LIMIT_WINDOW_MS))
+    .withIndex("by_teddy_and_createdAt", (q) => q.eq("teddy", scope).gt("createdAt", now - LIMIT_WINDOW_MS))
     .take(MAX_READINGS + MAX_TEACHINGS);
   return recent.filter((c) => (c.teachSignId !== undefined) === teaching).length >= (teaching ? MAX_TEACHINGS : MAX_READINGS);
 }
@@ -80,21 +82,23 @@ export const requestCapture = mutation({
   },
   handler: async (ctx, args) => {
     const now = Date.now();
-    if (args.teachSignId && !(await ctx.db.get(args.teachSignId))) throw new Error("Sign not found");
-    const latest = await ctx.db.query("sign_captures").withIndex("by_createdAt").order("desc").first();
+    const scope = await requireScope(ctx);
+    if (args.teachSignId && !(await getOwn(ctx, scope, args.teachSignId))) throw new Error("Sign not found");
+    const latest = await ctx.db.query("sign_captures").withIndex("by_teddy_and_createdAt", (q) => q.eq("teddy", scope)).order("desc").first();
     if (latest && isOpen(latest) && now - latest.createdAt < 30_000) {
       if ((latest.teachSignId ?? null) !== (args.teachSignId ?? null)) {
         throw new Error("The camera is busy with another request, try again in a few seconds");
       }
       return latest._id; // one sequence at a time; the camera ignores triggers while busy
     }
-    if (await tooManyCaptures(ctx, args.teachSignId !== undefined, now)) {
+    if (await tooManyCaptures(ctx, scope, args.teachSignId !== undefined, now)) {
       throw new Error(args.teachSignId ? "That was a lot of recordings. Try again in a few minutes." : "That was a lot of signs. Try again in a few minutes.");
     }
     const defaultFrames = args.teachSignId ? TEACH_FRAMES : DEFAULT_FRAMES;
     const requestedFrames = Math.min(MAX_FRAMES, Math.max(1, Math.round(args.frames ?? defaultFrames)));
     const intervalMs = Math.min(10_000, Math.max(200, Math.round(args.intervalMs ?? DEFAULT_INTERVAL_MS)));
     const id = await ctx.db.insert("sign_captures", {
+      teddy: scope,
       deviceId: "teddy-001",
       source: "app",
       status: "triggering",
@@ -104,11 +108,8 @@ export const requestCapture = mutation({
       createdAt: now,
       teachSignId: args.teachSignId,
     });
-    await ctx.scheduler.runAfter(0, internal.signCameraNode.publishTrigger, {
-      captureId: id,
-      count: requestedFrames,
-      intervalMs,
-    });
+    // The message goes to one shared address, so it is only for the first teddy. Others poll.
+    if (scope === undefined) await ctx.scheduler.runAfter(0, internal.signCameraNode.publishTrigger, { captureId: id, count: requestedFrames, intervalMs });
     await ctx.scheduler.runAfter(NO_PHOTOS_TIMEOUT_MS, internal.signCamera.finalize, {
       captureId: id,
       onlyIfNoPhotos: true, // once photos arrive, the first photo's timer takes over
@@ -120,7 +121,8 @@ export const requestCapture = mutation({
 export const recentCaptures = query({
   args: {},
   handler: async (ctx) => {
-    const captures = await ctx.db.query("sign_captures").withIndex("by_createdAt").order("desc").take(10);
+    const scope = await requireScope(ctx);
+    const captures = await ctx.db.query("sign_captures").withIndex("by_teddy_and_createdAt", (q) => q.eq("teddy", scope)).order("desc").take(10);
     return await Promise.all(
       captures.map(async (c) => ({
         ...c,
@@ -136,7 +138,8 @@ export const recentCaptures = query({
 export const pipelineStatus = query({
   args: {},
   handler: async (ctx) => {
-    const recent = await ctx.db.query("sign_captures").withIndex("by_createdAt").order("desc").take(20);
+    const scope = await requireScope(ctx);
+    const recent = await ctx.db.query("sign_captures").withIndex("by_teddy_and_createdAt", (q) => q.eq("teddy", scope)).order("desc").take(20);
     const last = recent.find((c) => c.source === "app");
     return {
       signServiceConfigured: Boolean(process.env.SIGN_SERVICE_URL && process.env.SIGN_SERVICE_TOKEN),
@@ -158,7 +161,8 @@ export const pipelineStatus = query({
 // Devices page "Test" for the sign service: calls its /health endpoint.
 export const checkSignService = action({
   args: {},
-  handler: async (): Promise<{ ok: boolean; detail: string }> => {
+  handler: async (ctx): Promise<{ ok: boolean; detail: string }> => {
+    await ctx.runQuery(internal.access.check, {});
     const url = process.env.SIGN_SERVICE_URL;
     if (!url || !process.env.SIGN_SERVICE_TOKEN) {
       return { ok: false, detail: "Not set up: SIGN_SERVICE_URL and SIGN_SERVICE_TOKEN are missing in Convex" };
@@ -199,12 +203,12 @@ const TRIGGER_FRESH_MS = 20_000;
 // GET /api/camera-trigger: the camera polls this every ~1 s. Returns the pending
 // trigger once (same payload as the MQTT message) or null.
 export const claimTrigger = internalMutation({
-  args: { deviceId: v.string() },
+  args: { teddy: vScope, deviceId: v.string() },
   handler: async (ctx, args) => {
     const now = Date.now();
     const capture = await ctx.db
       .query("sign_captures")
-      .withIndex("by_deviceId_and_createdAt", (q) => q.eq("deviceId", args.deviceId))
+      .withIndex("by_teddy_and_deviceId_and_createdAt", (q) => q.eq("teddy", args.teddy).eq("deviceId", args.deviceId))
       .order("desc")
       .first();
     if (
@@ -235,6 +239,7 @@ export const claimTrigger = internalMutation({
 
 export const addFrame = internalMutation({
   args: {
+    teddy: vScope,
     deviceId: v.string(),
     storageId: v.id("_storage"),
     size: v.number(),
@@ -248,23 +253,24 @@ export const addFrame = internalMutation({
 
     if (args.sequenceId) {
       const id = ctx.db.normalizeId("sign_captures", args.sequenceId);
-      capture = id ? await ctx.db.get(id) : null;
+      capture = id ? await getOwn(ctx, args.teddy, id) : null;
       if (!capture || !isOpen(capture)) return null; // unknown or already finished sequence
     } else {
       // Older firmware sends no sequence id: join the camera's open capture, if recent
       const recent = await ctx.db
         .query("sign_captures")
-        .withIndex("by_deviceId_and_createdAt", (q) => q.eq("deviceId", args.deviceId))
+        .withIndex("by_teddy_and_deviceId_and_createdAt", (q) => q.eq("teddy", args.teddy).eq("deviceId", args.deviceId))
         .order("desc")
         .first();
       if (recent && isOpen(recent) && now - recent.createdAt < ADOPT_WINDOW_MS) capture = recent;
     }
 
     if (!capture) {
-      if (await tooManyCaptures(ctx, false, now)) return null;
+      if (await tooManyCaptures(ctx, args.teddy, false, now)) return null;
       // Photos the app didn't ask for (e.g. triggered from MQTT directly): start a capture for them
       const requestedFrames = Math.min(MAX_FRAMES, Math.max(1, Math.round(args.total ?? DEFAULT_FRAMES)));
       const id = await ctx.db.insert("sign_captures", {
+        teddy: args.teddy,
         deviceId: args.deviceId,
         source: "camera",
         status: "collecting",
@@ -339,6 +345,7 @@ export const getForRecognition = internalQuery({
     const frames = [...capture.frames].sort((a, b) => a.index - b.index);
     const urls = await Promise.all(frames.map((f) => ctx.storage.getUrl(f.storageId)));
     return {
+      teddy: capture.teddy,
       urls: urls.filter((u): u is string => u !== null),
       teachSignId: capture.teachSignId ?? null,
       phoneClaimedAt: capture.phoneClaimedAt ?? null,
@@ -380,7 +387,7 @@ async function callService(path: string, body: unknown): Promise<Record<string, 
 export const recognize = internalAction({
   args: { captureId: v.id("sign_captures") },
   handler: async (ctx, args): Promise<null> => {
-    const job: { urls: string[]; teachSignId: Id<"sign_classes"> | null; phoneClaimedAt: number | null } | null =
+    const job: { teddy?: Id<"teddies">; urls: string[]; teachSignId: Id<"sign_classes"> | null; phoneClaimedAt: number | null } | null =
       await ctx.runQuery(internal.signCamera.getForRecognition, args);
     if (!job) return null; // a phone already read it
     if (job.phoneClaimedAt !== null) {
@@ -419,7 +426,7 @@ export const recognize = internalAction({
         return null;
       }
 
-      const signs = await ctx.runQuery(internal.signs.getSignSet, {});
+      const signs = await ctx.runQuery(internal.signs.getSignSet, { teddy: job.teddy });
       // No signs taught yet -> the service falls back to its bundled starter signs
       const body = await callService("/recognize", signs.length ? { frames, signs } : { frames });
       const str = (x: unknown) => (typeof x === "string" && x ? x : undefined);
@@ -507,7 +514,7 @@ async function finishResult(ctx: MutationCtx, capture: Doc<"sign_captures">, inp
     result.reason = `not sure it was "${result.sign}" (${Math.round(result.confidence * 100)}%)`;
   }
   const spoken = confident ? (speak ?? result.sign!) : NOT_RECOGNISED_SPEECH;
-  const speechCommandId = await queueSpeech(ctx, { text: spoken });
+  const speechCommandId = await queueSpeech(ctx, capture.teddy, { text: spoken, keep: true });
   await ctx.db.patch(capture._id, {
     ...result,
     sign: confident ? result.sign : undefined,
@@ -543,7 +550,8 @@ export const saveResult = internalMutation({
 export const pendingForPhone = query({
   args: {},
   handler: async (ctx) => {
-    const recent = await ctx.db.query("sign_captures").withIndex("by_createdAt").order("desc").take(3);
+    const scope = await requireScope(ctx);
+    const recent = await ctx.db.query("sign_captures").withIndex("by_teddy_and_createdAt", (q) => q.eq("teddy", scope)).order("desc").take(3);
     const now = Date.now();
     const job = recent.find(
       (c) => c.status === "recognizing" && c.phoneClaimedAt === undefined && c.phoneError === undefined && now - (c.firstFrameAt ?? c.createdAt) < 5 * 60_000,
@@ -555,7 +563,7 @@ export const pendingForPhone = query({
 export const claimReading = mutation({
   args: { captureId: v.id("sign_captures"), clientId: v.string() },
   handler: async (ctx, args) => {
-    const capture = await ctx.db.get(args.captureId);
+    const capture = await getOwn(ctx, await requireScope(ctx), args.captureId);
     if (!capture || capture.status !== "recognizing" || capture.phoneClaimedAt !== undefined || capture.phoneError !== undefined) return null;
     await ctx.db.patch(capture._id, { phoneClaimedAt: Date.now(), phoneClaimedBy: args.clientId });
     const frames = [...capture.frames].sort((a, b) => a.index - b.index);
@@ -584,7 +592,7 @@ const STARTER_EXAMPLES: SignExample[] = STARTER_SIGNS.flatMap((s) =>
 export const submitReading = mutation({
   args: { captureId: v.id("sign_captures"), clientId: v.string(), photos: v.array(photoInput) },
   handler: async (ctx, args) => {
-    const capture = await ctx.db.get(args.captureId);
+    const capture = await getOwn(ctx, await requireScope(ctx), args.captureId);
     if (!capture || capture.status !== "recognizing" || capture.phoneClaimedBy !== args.clientId) return false;
     const photos = args.photos.slice(0, MAX_FRAMES);
 
@@ -593,7 +601,7 @@ export const submitReading = mutation({
       return true;
     }
 
-    const set = await loadSignSet(ctx);
+    const set = await loadSignSet(ctx, capture.teddy);
     // No signs taught yet -> the 15 starter signs, like the service does
     const examples: SignExample[] = set.length
       ? set.flatMap((s) => s.samples.map((x) => ({ name: s.name, speak: s.speak, landmarks: x.landmarks, aspect: x.aspect })))
@@ -626,7 +634,7 @@ export const submitReading = mutation({
 export const failReading = mutation({
   args: { captureId: v.id("sign_captures"), clientId: v.string(), error: v.string() },
   handler: async (ctx, args) => {
-    const capture = await ctx.db.get(args.captureId);
+    const capture = await getOwn(ctx, await requireScope(ctx), args.captureId);
     if (!capture || capture.status !== "recognizing" || capture.phoneClaimedBy !== args.clientId) return;
     await ctx.db.patch(capture._id, { phoneClaimedAt: undefined, phoneError: args.error.slice(0, 300) });
     await ctx.scheduler.runAfter(0, internal.signCamera.recognize, { captureId: capture._id });

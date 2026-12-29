@@ -27,6 +27,9 @@
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
 #include "secrets.h"   // WIFI_SSID, WIFI_PASSWORD, CONVEX_SITE_URL, CAMERA_UPLOAD_TOKEN
+#ifndef TEDDY_KEY  // secrets.h from before keys existed
+#define TEDDY_KEY ""
+#endif
 
 #define FW_VERSION "cam-2.0.0"
 
@@ -147,6 +150,7 @@ void startCamera() {
 void addCommonHeaders(HTTPClient& http) {
   http.addHeader("x-device-id", DEVICE_ID);
   if (strlen(CAMERA_UPLOAD_TOKEN) > 0) http.addHeader("x-upload-token", CAMERA_UPLOAD_TOKEN);
+  if (strlen(TEDDY_KEY) > 0) http.addHeader("x-teddy-key", TEDDY_KEY);
 }
 
 // Upload one frame. Returns true on HTTP 200.

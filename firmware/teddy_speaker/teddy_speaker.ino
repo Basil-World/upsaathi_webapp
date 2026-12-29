@@ -15,6 +15,9 @@
 #include <ArduinoJson.h>
 #include <ESP_I2S.h>
 #include "secrets.h"
+#ifndef TEDDY_KEY  // secrets.h from before keys existed
+#define TEDDY_KEY ""
+#endif
 
 // I2S amp wiring (MAX98357A: BCLK, LRC/WS, DIN)
 #define I2S_BCLK 26
@@ -43,6 +46,11 @@ void beginHttps(HTTPClient& http, WiFiClientSecure& tls, const String& url) {
   tls.setInsecure();
   http.begin(tls, url);
   http.setTimeout(15000);
+}
+
+// Tells Convex which teddy this is. Only for Convex's own addresses, never for audio_url.
+void addTeddyKey(HTTPClient& http) {
+  if (strlen(TEDDY_KEY) > 0) http.addHeader("x-teddy-key", TEDDY_KEY);
 }
 
 uint32_t readLE(Stream& s, int bytes) {
@@ -118,6 +126,7 @@ void ack(const String& id) {
   WiFiClientSecure tls;
   HTTPClient http;
   beginHttps(http, tls, String(CONVEX_SITE_URL) + "/api/hardware-ack");
+  addTeddyKey(http);
   http.addHeader("Content-Type", "application/json");
   int code = http.POST("{\"id\":\"" + id + "\"}");
   Serial.printf("Ack HTTP %d\n", code);
@@ -130,6 +139,7 @@ void poll() {
   WiFiClientSecure tls;
   HTTPClient http;
   beginHttps(http, tls, url);
+  addTeddyKey(http);
   int code = http.GET();
   if (code != 200) { Serial.printf("hardware-sync HTTP %d\n", code); http.end(); return; }
   String body = http.getString();

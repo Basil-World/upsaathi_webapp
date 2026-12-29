@@ -35,6 +35,8 @@ Talks to the real dev deployment (`intent-schnauzer-31`):
 3. posts a hidden `[STATUS TEST]` cry exactly like the teddy does, checks it was stored and hidden from parents, then resolves it
 4. lists the 5 most recent cry episodes
 
+Once [login is on](teddies-and-login.md), only a family can read its data, so the script stops after checking that the cry was accepted.
+
 `npm run test:cry:live -- --real` posts a **real** cry instead, so you can watch the banner and the Cry Detection alarm
 in the app. Clear it with "I've checked on the baby".
 

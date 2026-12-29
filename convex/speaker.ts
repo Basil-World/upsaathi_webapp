@@ -4,9 +4,13 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { upsertHeartbeat } from "./heartbeats";
+import { vScope, type Scope } from "./access";
+import { findClip, keepClip, voiceKey } from "./clips";
+import { isCommon } from "./phrases";
 
 // Speaker pipeline (no broker — the teddy polls Convex over HTTPS):
 //   queueSpeech (mutation) -> hardware_commands row, status 'generating'
+//                             (speech made in advance goes straight to 'pending', see speech.ts)
 //   deliver (action)       -> Google TTS -> WAV in Convex storage -> status 'pending'
 //   GET /api/hardware-sync -> claimNext hands the oldest pending row to the teddy -> 'sent'
 //   POST /api/hardware-ack -> teddy finished playing -> ackedAt
@@ -24,21 +28,28 @@ export const MAX_PENDING_AGE_MS = 15 * 60 * 1000;
 
 export async function queueSpeech(
   ctx: MutationCtx,
-  args: { text: string; reminderId?: Id<"reminders">; test?: boolean },
+  scope: Scope,
+  // `keep`: this will be said again, so save it. `ready`: speech that was already made for this text.
+  args: { text: string; reminderId?: Id<"reminders">; test?: boolean; keep?: boolean; ready?: Id<"_storage"> },
 ): Promise<Id<"hardware_commands">> {
   const text = args.text.trim();
   if (!text) throw new Error("Nothing to say");
   if (text.length > MAX_SPEECH_CHARS) throw new Error(`Message is longer than ${MAX_SPEECH_CHARS} characters`);
 
+  const ready = args.ready ?? (await findClip(ctx, scope, text))?.storageId;
+  const url = ready && (await ctx.storage.getUrl(ready));
   const id = await ctx.db.insert("hardware_commands", {
+    teddy: scope,
     action: "play_voice",
     payload: text,
-    status: "generating",
+    status: url ? "pending" : "generating",
+    audio_url: url ?? undefined, // no audioStorageId: the file is kept, so cleanup.ts must not delete it
+    keep: args.keep || isCommon(text) || undefined,
     timestamp: Date.now(),
     reminderId: args.reminderId,
     test: args.test,
   });
-  await ctx.scheduler.runAfter(0, internal.speaker.deliver, { id });
+  if (!url) await ctx.scheduler.runAfter(0, internal.speaker.deliver, { id });
   return id;
 }
 
@@ -125,7 +136,13 @@ export const getForDelivery = internalQuery({
 export const markAudioReady = internalMutation({
   args: { id: v.id("hardware_commands"), storageId: v.id("_storage") },
   handler: async (ctx, args) => {
-    if ((await ctx.db.get(args.id))?.status !== "generating") {
+    const command = await ctx.db.get(args.id);
+    if (command?.keep) {
+      const url = await ctx.storage.getUrl(await keepClip(ctx, command.teddy, command.payload, voiceKey(), args.storageId));
+      if (command.status === "generating") await ctx.db.patch(args.id, url ? { status: "pending", audio_url: url } : { status: "failed", error: "Stored WAV has no URL" });
+      return;
+    }
+    if (command?.status !== "generating") {
       await ctx.storage.delete(args.storageId); // cancelled while the speech was being made
       return;
     }
@@ -146,6 +163,7 @@ export const markFailed = internalMutation({
 // oldest ready command in one transaction, so a command is delivered once.
 export const claimNext = internalMutation({
   args: {
+    teddy: vScope,
     deviceId: v.string(),
     rssi: v.optional(v.number()),
     firmware: v.optional(v.string()),
@@ -157,7 +175,7 @@ export const claimNext = internalMutation({
     const now = Date.now();
     const pending = await ctx.db
       .query("hardware_commands")
-      .withIndex("by_status", (q) => q.eq("status", "pending"))
+      .withIndex("by_teddy_and_status", (q) => q.eq("teddy", args.teddy).eq("status", "pending"))
       .take(20);
     for (const command of pending) {
       if (now - command.timestamp > MAX_PENDING_AGE_MS) {

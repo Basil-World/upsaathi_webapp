@@ -9,3 +9,6 @@
 
 // Only if the software team set CAMERA_UPLOAD_TOKEN in Convex; otherwise leave empty
 #define CAMERA_UPLOAD_TOKEN ""
+
+// This teddy's own key, from the software team (privately, never in chat). Leave empty until you get it.
+#define TEDDY_KEY ""

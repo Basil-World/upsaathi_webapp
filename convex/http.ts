@@ -1,11 +1,28 @@
 import { httpRouter } from "convex/server";
-import { httpAction } from "./_generated/server";
+import { httpAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { buildDeviceBundle } from "./deviceBundle";
+import { fingerprint } from "./codes";
+import type { Scope } from "./access";
 
 const http = httpRouter();
 
 const STATUS_TEST_PREFIX = "[STATUS TEST]";
+
+// Which teddy is calling. A device sends its key as the header x-teddy-key (teddies.ts). Without
+// one it is taken for the first teddy, whose firmware is older, unless TEDDY_KEY_REQUIRED=true.
+// Returns an answer to send back instead when the key is wrong, or when the teddy's family
+// deleted everything: then nothing is stored until a new family takes it.
+async function teddyOf(ctx: ActionCtx, request: Request): Promise<{ teddy: Scope } | Response> {
+  const headers = { "Content-Type": "application/json" };
+  const key = request.headers.get("x-teddy-key")?.trim();
+  const refused = () => new Response(JSON.stringify({ success: false, error: "missing or wrong x-teddy-key" }), { status: 401, headers });
+  if (!key && process.env.TEDDY_KEY_REQUIRED === "true") return refused();
+  const found: { teddy?: Scope; freed: boolean } | null = await ctx.runQuery(internal.teddies.forDevice, { keyHash: key ? await fingerprint(key) : undefined });
+  if (!found) return refused();
+  if (found.freed) return new Response(JSON.stringify({ success: true, hasCommand: false, ignored: "this teddy has no family yet" }), { status: 200, headers });
+  return { teddy: found.teddy };
+}
 
 async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
   const raw = await request.text();
@@ -24,6 +41,9 @@ http.route({
   method: "POST",
   handler: httpAction(async (ctx, request) => {
     const body = await readJsonBody(request);
+    const test = typeof body.message === "string" && body.message.trim().startsWith(STATUS_TEST_PREFIX);
+    const who = await teddyOf(ctx, request);
+    if (who instanceof Response) return test ? new Response(JSON.stringify({ success: true }), { status: 200 }) : who; // the Devices page's test has no key
     const message =
       typeof body.message === "string" && body.message.trim() ? body.message.trim().slice(0, 200) : "Cry detected";
     const confidence =
@@ -32,9 +52,10 @@ http.route({
         : undefined;
 
     const result = await ctx.runMutation(internal.alerts.recordCry, {
+      teddy: who.teddy,
       message,
       confidence,
-      test: message.startsWith(STATUS_TEST_PREFIX) || undefined,
+      test: test || undefined,
     });
 
     return new Response(JSON.stringify({ success: true, ...result }), {
@@ -49,6 +70,9 @@ http.route({
   method: "POST",
   handler: httpAction(async (ctx, request) => {
     const body = await readJsonBody(request);
+    const test = typeof body.message === "string" && body.message.trim().startsWith(STATUS_TEST_PREFIX);
+    const who = await teddyOf(ctx, request);
+    if (who instanceof Response) return test ? new Response(JSON.stringify({ success: true }), { status: 200 }) : who; // the Devices page's test has no key
     const message =
       typeof body.message === "string" && body.message.trim()
         ? body.message.trim().slice(0, 200)
@@ -56,11 +80,12 @@ http.route({
     const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 
     await ctx.runMutation(internal.alerts.recordFall, {
+      teddy: who.teddy,
       message,
       accelDeviation: num(body.accelDeviation),
       gyroMagnitude: num(body.gyroMagnitude),
       freefallDetected: typeof body.freefallDetected === "boolean" ? body.freefallDetected : undefined,
-      test: message.startsWith(STATUS_TEST_PREFIX) || undefined,
+      test: test || undefined,
     });
 
     return new Response(JSON.stringify({ success: true }), {
@@ -80,6 +105,9 @@ http.route({
     const json = (body: unknown, status: number) =>
       new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+    const who = await teddyOf(ctx, request);
+    if (who instanceof Response) return who;
+
     let body: Record<string, unknown>;
     try {
       const parsed: unknown = await request.json();
@@ -97,13 +125,14 @@ http.route({
     const { lat, lng } = body;
     // GPS modules report 0,0 before their first fix
     if (body.fix === false || (lat === 0 && lng === 0)) {
-      await ctx.runMutation(internal.location.recordLocation, { deviceId, satellites });
+      await ctx.runMutation(internal.location.recordLocation, { teddy: who.teddy, deviceId, satellites });
       return json({ success: true, fix: false }, 200);
     }
     if (typeof lat !== "number" || typeof lng !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) {
       return json({ success: false, error: "lat (-90..90) and lng (-180..180) must be numbers, or send fix: false" }, 400);
     }
     await ctx.runMutation(internal.location.recordLocation, {
+      teddy: who.teddy,
       deviceId,
       satellites,
       position: { lat, lng, accuracyM: positive(body.accuracy), speedKmh: positive(body.speed) },
@@ -132,13 +161,16 @@ http.route({
     if (token && request.headers.get("x-upload-token") !== token) {
       return new Response("unauthorized", { status: 401 });
     }
+    const who = await teddyOf(ctx, request);
+    if (who instanceof Response) return who;
     const deviceId = request.headers.get("x-device-id")?.trim().slice(0, 64);
     if (!deviceId) return new Response("x-device-id header required", { status: 400 });
     await ctx.runMutation(internal.health.recordHeartbeat, {
+      teddy: who.teddy,
       deviceId: `${deviceId}-cam`,
       source: "camera-trigger",
     });
-    const trigger = await ctx.runMutation(internal.signCamera.claimTrigger, { deviceId });
+    const trigger = await ctx.runMutation(internal.signCamera.claimTrigger, { teddy: who.teddy, deviceId });
     if (!trigger) return new Response(null, { status: 204 });
     return new Response(JSON.stringify(trigger), { status: 200, headers: { "Content-Type": "application/json" } });
   }),
@@ -155,7 +187,9 @@ http.route({
     if (token && request.headers.get("x-upload-token") !== token) {
       return new Response("unauthorized", { status: 401 });
     }
-    const bundle = await buildDeviceBundle(ctx);
+    const who = await teddyOf(ctx, request);
+    if (who instanceof Response) return who;
+    const bundle = await buildDeviceBundle(ctx, who.teddy);
     return new Response(JSON.stringify(bundle), { status: 200, headers: { "Content-Type": "application/json" } });
   }),
 });
@@ -171,6 +205,8 @@ http.route({
     if (uploadToken && request.headers.get("x-upload-token") !== uploadToken) {
       return json({ success: false, error: "invalid upload token" }, 401);
     }
+    const who = await teddyOf(ctx, request);
+    if (who instanceof Response) return who;
     const deviceId = request.headers.get("x-device-id")?.trim().slice(0, 64);
     if (!deviceId) return json({ success: false, error: "missing x-device-id" }, 400);
 
@@ -183,6 +219,7 @@ http.route({
 
     const storageId = await ctx.storage.store(new Blob([bytes], { type: "image/jpeg" }));
     const result = await ctx.runMutation(internal.signCamera.addFrame, {
+      teddy: who.teddy,
       deviceId,
       storageId,
       size: bytes.byteLength,
@@ -205,10 +242,12 @@ http.route({
     // The teddy polls this every few seconds. Each poll records a heartbeat and
     // hands out at most one ready command (marked 'sent' in the same transaction).
     // Optional query params: ?device=teddy-esp32&rssi=-60&fw=1.2.0&uptime=<ms>
-    const command = await ctx.runMutation(
-      internal.speaker.claimNext,
-      parseDeviceParams(new URL(request.url).searchParams),
-    );
+    const who = await teddyOf(ctx, request);
+    if (who instanceof Response) return who;
+    const command = await ctx.runMutation(internal.speaker.claimNext, {
+      teddy: who.teddy,
+      ...parseDeviceParams(new URL(request.url).searchParams),
+    });
     if (command) {
       return new Response(
         JSON.stringify({ hasCommand: true, ...command, payload: command.text }),
@@ -257,7 +296,10 @@ http.route({
   path: "/api/heartbeat",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    const who = await teddyOf(ctx, request);
+    if (who instanceof Response) return who;
     await ctx.runMutation(internal.health.recordHeartbeat, {
+      teddy: who.teddy,
       source: "heartbeat",
       ...parseDeviceParams(new URL(request.url).searchParams),
     });
@@ -273,6 +315,8 @@ http.route({
   path: "/api/hardware-ack",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    const who = await teddyOf(ctx, request);
+    if (who instanceof Response) return who;
     let id: unknown;
     try {
       id = ((await request.json()) as { id?: unknown }).id;
@@ -283,7 +327,7 @@ http.route({
         headers: CORS_HEADERS,
       });
     }
-    const found = await ctx.runMutation(internal.health.ackCommand, { id });
+    const found = await ctx.runMutation(internal.health.ackCommand, { teddy: who.teddy, id });
     return new Response(JSON.stringify({ success: found }), {
       status: found ? 200 : 404,
       headers: CORS_HEADERS,
