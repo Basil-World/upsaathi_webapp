@@ -150,3 +150,5 @@ p { color: var(--text-muted); margin-bottom: 1rem; }
   animation: wave-bounce 0.8s ease-in-out infinite;
 }
 
+
+.reminder-row + .reminder-row { border-top: 1px solid #EEF2F7; }
