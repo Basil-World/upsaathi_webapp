@@ -15,6 +15,7 @@ import { useWeekReport } from "@/hooks/useWeekReport";
 import { alertRoute, formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
 import { telHref } from "@/utils/emergencyContact";
 import { locationStatus } from "@/utils/locationDisplay";
+import { clock } from "@/utils/reminderList";
 import { teddyStatus } from "@/utils/teddyStatus";
 import { comparedText, dayName } from "@/utils/weekReport";
 import { BrandWave, Contained, buttonStyle, cardStyle, colors } from "@/components/ui";
@@ -194,7 +195,7 @@ export default function Home() {
 
         <SectionTitle title="Teddy" />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-          <LinkCard href="/reminders" icon={<Clock size={22} />} title="Reminders" text={nextReminder ? `Next: ${nextReminder.title} at ${nextReminder.time}` : "None coming up"} />
+          <LinkCard href="/reminders" icon={<Clock size={22} />} title="Reminders" text={nextReminder ? `Next: ${nextReminder.title} at ${nextReminder.fireAt ? clock(nextReminder.fireAt) : nextReminder.time}` : "None coming up"} />
           <LinkCard href="/teddy-sign" icon={<Hand size={22} />} title="Sign to speech" text={lastReading?.sign ? `Last: “${lastReading.sign}”` : "Read a sign"} />
           <LinkCard href="/location" icon={<MapPin size={22} />} title="Location" text={<Contained fallback="Not available right now"><LocationText now={now} /></Contained>} />
           <LinkCard href="/devices" icon={<Cpu size={22} />} title="Devices" text={system === undefined ? "Checking…" : `Teddy ${teddy.status === "online" ? "on" : "off"}, camera ${cameraOn ? "on" : "off"}`} />

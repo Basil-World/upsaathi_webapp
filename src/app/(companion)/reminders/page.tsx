@@ -1,241 +1,142 @@
 "use client";
 
-import React, { useState } from "react";
-import { Plus, Repeat, Trash2, X } from "lucide-react";
-import { TopIcons } from "@/components/TopIcons";
-import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
-import { useQuery, useMutation } from "convex/react";
+import { useCallback, useState } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { ChevronDown, Plus, Repeat, Trash2 } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
+import type { Doc } from "../../../../convex/_generated/dataModel";
+import { REMINDER_TYPES, ReminderSheet, chipStyle } from "@/components/ReminderSheet";
+import { TopIcons } from "@/components/TopIcons";
+import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
+import { useNow } from "@/utils/alertDisplay";
+import { clock, dayLabel, inText, splitReminders, type Upcoming } from "@/utils/reminderList";
+import { teddyStatus } from "@/utils/teddyStatus";
 
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-
-// "2026-10-10" -> "10 Oct, Sat"
-const displayDate = (iso: string) => {
-  const [year, month, day] = iso.split("-").map(Number);
-  const d = new Date(year, month - 1, day, 12);
-  return `${d.getDate()} ${d.toLocaleString("en-US", { month: "short" })}, ${d.toLocaleString("en-US", { weekday: "short" })}`;
-};
-
-// Absolute ms for the picked date + time in this browser's timezone
-const toFireAt = (iso: string, time: string) => {
-  const [year, month, day] = iso.split("-").map(Number);
-  const [hour, minute] = time.split(":").map(Number);
-  return new Date(year, month - 1, day, hour, minute, 0, 0).getTime();
-};
-
-const emptyReminder = () => ({ title: "", time: "09:00", rawDate: todayIso(), icon: "🛒", repeatDaily: false });
+type Reminder = Doc<"reminders">;
 
 export default function RemindersPage() {
-  const [activeTab, setActiveTab] = useState("Important");
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newReminder, setNewReminder] = useState(emptyReminder);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const now = useNow(15_000);
+  const reminders = useQuery(api.reminders.getReminders, {});
+  const teddy = teddyStatus(useQuery(api.health.getSystemStatus)?.devices, now).status;
+  const [type, setType] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const close = useCallback(() => setAdding(false), []);
 
-  const reminders = useQuery(api.reminders.getReminders, { type: activeTab });
-  const addReminder = useMutation(api.reminders.addReminder);
-  const deleteReminder = useMutation(api.reminders.deleteReminder);
-
-  // Group dynamic reminders by date
-  const groupedReminders = React.useMemo(() => {
-    if (!reminders) return [];
-    const groups: { [key: string]: typeof reminders } = {};
-    reminders.forEach((r) => {
-      if (!groups[r.date]) groups[r.date] = [];
-      groups[r.date].push(r);
-    });
-    // Convert to array format for rendering
-    return Object.keys(groups).map((date) => ({
-      date,
-      items: groups[date].sort((a, b) => a.time.localeCompare(b.time)),
-    }));
-  }, [reminders]);
-
-  const handleAddSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newReminder.title || !newReminder.rawDate) return;
-    setSaveError(null);
-
-    try {
-      await addReminder({
-        title: newReminder.title,
-        time: newReminder.time,
-        date: newReminder.repeatDaily ? "Every day" : displayDate(newReminder.rawDate),
-        icon: newReminder.icon,
-        type: activeTab, // Add to current category
-        fireAt: toFireAt(newReminder.rawDate, newReminder.time),
-        repeatDaily: newReminder.repeatDaily,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setSaveError(message.match(/Uncaught Error: (.*)/)?.[1] ?? message);
-      return;
-    }
-
-    setShowAddModal(false);
-    setNewReminder(emptyReminder());
-  };
+  const { next } = splitReminders(reminders ?? [], now);
+  const { days, done } = splitReminders((reminders ?? []).filter((r) => !type || r.type === type), now);
 
   return (
     <Screen>
-      <PageHeader
-        title="Reminders"
-        tab
-        right={
-          <>
-            <button onClick={() => setShowAddModal(true)} style={buttonStyle("primary", { small: true })}>
-              <Plus size={16} /> Add
-            </button>
-            <TopIcons />
-          </>
-        }
-      />
+      <PageHeader title="Reminders" tab right={<TopIcons />} />
 
-      {/* Top Filter Tabs */}
-      <div style={{ backgroundColor: "#EEF2F7", padding: "4px", borderRadius: "30px", display: "flex", gap: "4px", alignSelf: "flex-start" }}>
-        {["Important", "General", "Daily Task"].map(tab => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            style={{
-              backgroundColor: activeTab === tab ? "#FFFFFF" : "transparent",
-              color: activeTab === tab ? colors.primary : colors.muted,
-              border: "none",
-              padding: "8px 16px",
-              borderRadius: "24px",
-              fontSize: "0.85rem",
-              fontWeight: 600,
-              fontFamily: "inherit",
-              cursor: "pointer",
-              boxShadow: activeTab === tab ? "0 2px 8px rgba(0,0,0,0.05)" : "none",
-              transition: "all 0.2s ease"
-            }}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
+      {next && <NextCard reminder={next} now={now} teddyOff={teddy === "offline" || teddy === "never"} />}
+      <button onClick={() => setAdding(true)} style={buttonStyle("primary", { full: true })}><Plus size={20} /> Add reminder</button>
 
-      {/* Reminders List */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-        {reminders === undefined ? (
-          <EmptyState>Loading…</EmptyState>
-        ) : groupedReminders.length === 0 ? (
-          <EmptyState>No reminders</EmptyState>
-        ) : (
-          groupedReminders.map((group, index) => (
-            <div key={index}>
-              <h2 style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-main)", margin: "0 0 10px 0" }}>{group.date}</h2>
-              <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                {group.items.map(item => (
-                  <div key={item._id} style={{ ...cardStyle, padding: "14px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", opacity: item.isActive ? 1 : 0.55 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-                      <div style={{ fontSize: "1.5rem", width: "40px", height: "40px", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft, borderRadius: "12px" }}>
-                        {item.icon}
-                      </div>
-                      <div>
-                        <h3 style={{ margin: "0 0 2px 0", fontSize: "1rem", fontWeight: 600, color: "var(--text-main)" }}>{item.title}</h3>
-                        <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-secondary)", fontWeight: 500, display: "flex", alignItems: "center", gap: "4px" }}>
-                          {item.time}
-                          {item.repeatDaily && <Repeat size={12} aria-label="Repeats daily" />}
-                          {!item.isActive && " · done"}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => void deleteReminder({ id: item._id })}
-                      aria-label={`Delete ${item.title}`}
-                      style={{ background: "none", border: "none", cursor: "pointer", color: "#9CA3AF", padding: "4px" }}
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* Add Reminder Modal */}
-      {showAddModal && (
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: "20px" }}>
-          <div style={{ backgroundColor: "#FFF", borderRadius: "24px", padding: "24px", width: "100%", maxWidth: "400px", position: "relative" }}>
-            <button onClick={() => { setShowAddModal(false); setSaveError(null); }} style={{ position: "absolute", top: "20px", right: "20px", background: "none", border: "none", cursor: "pointer", color: "#666" }}>
-              <X size={24} />
-            </button>
-            <h2 style={{ margin: "0 0 20px 0", fontSize: "1.25rem", color: "var(--text-main)" }}>New reminder</h2>
-            <form onSubmit={handleAddSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              
-              <div>
-                <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Title</label>
-                <input 
-                  type="text" 
-                  value={newReminder.title}
-                  onChange={(e) => setNewReminder({...newReminder, title: e.target.value})}
-                  placeholder="e.g. Grocery"
-                  style={inputStyle}
-                  required
-                />
-              </div>
-
-              <div style={{ display: "flex", gap: "12px" }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Time</label>
-                  <input 
-                    type="time" 
-                    value={newReminder.time}
-                    onChange={(e) => setNewReminder({...newReminder, time: e.target.value})}
-                    style={inputStyle}
-                    required
-                  />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Date</label>
-                  <input 
-                    type="date" 
-                    value={newReminder.rawDate}
-                    min={todayIso()}
-                    disabled={newReminder.repeatDaily}
-                    onChange={(e) => setNewReminder({ ...newReminder, rawDate: e.target.value })}
-                    style={inputStyle}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label style={{ display: "block", fontSize: "0.85rem", color: "var(--text-secondary)", marginBottom: "6px" }}>Icon</label>
-                <input 
-                  type="text" 
-                  value={newReminder.icon}
-                  onChange={(e) => setNewReminder({...newReminder, icon: e.target.value})}
-                  style={{ ...inputStyle, fontSize: "1.5rem", textAlign: "center" }}
-                  maxLength={2}
-                  required
-                />
-              </div>
-
-              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.9rem", color: "#333" }}>
-                <input
-                  type="checkbox"
-                  checked={newReminder.repeatDaily}
-                  onChange={(e) => setNewReminder({ ...newReminder, repeatDaily: e.target.checked })}
-                />
-                Repeat every day
-              </label>
-
-              {saveError && <p style={{ margin: 0, color: "#DC2626", fontSize: "0.85rem" }}>{saveError}</p>}
-
-              <button type="submit" style={{ ...buttonStyle("primary", { full: true }), marginTop: "8px" }}>
-                Save Reminder
-              </button>
-            </form>
-          </div>
+      {reminders && reminders.length > 0 && (
+        <div role="group" aria-label="Kind of reminder" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", margin: "0 -20px", padding: "0 20px" }}>
+          {[null, ...REMINDER_TYPES].map((t) => <button key={t} aria-pressed={type === t} onClick={() => setType(t)} style={chipStyle(type === t)}>{t ?? "All"}</button>)}
         </div>
       )}
+
+      {reminders === undefined ? (
+        <EmptyState>Loading…</EmptyState>
+      ) : days.length === 0 ? (
+        <EmptyState>
+          <div aria-hidden style={{ fontSize: "2.6rem", lineHeight: 1.3 }}>⏰</div>
+          <div style={{ fontWeight: 700, color: "var(--text-main)" }}>Nothing coming up</div>
+          {type ? `No ${type.toLowerCase()} reminders are waiting.` : "Add food, medicine or nap times and the teddy will say them aloud."}
+        </EmptyState>
+      ) : (
+        days.map((day) => (
+          <section key={day.label}>
+            <h2 style={{ margin: "4px 2px 8px", fontSize: "1.05rem" }}>{day.label}</h2>
+            <List>{day.items.map((r) => <Row key={r._id} reminder={r} time={clock(r.fireAt)} />)}</List>
+          </section>
+        ))
+      )}
+
+      {done.length > 0 && <Done items={done} now={now} />}
+      {adding && <ReminderSheet onClose={close} />}
     </Screen>
+  );
+}
+
+function NextCard({ reminder, now, teddyOff }: { reminder: Upcoming; now: number; teddyOff: boolean }) {
+  return (
+    <div style={{ borderRadius: "24px", padding: "18px", color: "#fff", background: "linear-gradient(130deg, #213592, #4F46E5)", boxShadow: "0 8px 20px rgba(33,53,146,0.25)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>Next · {inText(reminder.fireAt, now)}</div>
+          <div style={{ fontSize: "2.1rem", fontWeight: 800, lineHeight: 1.2 }}>{clock(reminder.fireAt)}</div>
+          <div style={{ fontSize: "1.05rem", fontWeight: 600, overflowWrap: "anywhere" }}>{reminder.title}</div>
+        </div>
+        <span aria-hidden style={{ width: "72px", height: "72px", borderRadius: "24px", backgroundColor: "rgba(255,255,255,0.18)", display: "grid", placeItems: "center", fontSize: "2.3rem", flexShrink: 0 }}>{reminder.icon}</span>
+      </div>
+      <div style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px solid rgba(255,255,255,0.25)", fontSize: "0.85rem" }}>
+        {teddyOff ? "The teddy is offline now. It can only say this once it is back on." : "The teddy will say this aloud."}
+      </div>
+    </div>
+  );
+}
+
+function List({ children }: { children: React.ReactNode }) {
+  return <ul style={{ ...cardStyle, padding: "4px 14px", listStyle: "none" }}>{children}</ul>;
+}
+
+function Row({ reminder, time, faded }: { reminder: Reminder; time: string; faded?: boolean }) {
+  const deleteReminder = useMutation(api.reminders.deleteReminder);
+  const [state, setState] = useState<"idle" | "asking" | "deleting" | "failed">("idle");
+  const remove = async () => {
+    setState("deleting");
+    try {
+      await deleteReminder({ id: reminder._id });
+    } catch {
+      setState("failed");
+    }
+  };
+  return (
+    <li className="reminder-row" style={{ padding: "10px 0" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        <span aria-hidden style={{ width: "44px", height: "44px", borderRadius: "14px", backgroundColor: faded ? "#F1F5F9" : colors.primarySoft, display: "grid", placeItems: "center", fontSize: "1.4rem", flexShrink: 0, filter: faded ? "grayscale(1)" : undefined }}>{reminder.icon}</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 600, overflowWrap: "anywhere", color: faded ? "#475569" : undefined }}>{reminder.title}</div>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: "8px", fontSize: "0.8rem", color: "#475569" }}>
+            <span style={{ fontWeight: 700, color: faded ? undefined : colors.primary }}>{time}</span>
+            {reminder.repeatDaily && <span style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}><Repeat size={12} /> Every day</span>}
+          </div>
+        </div>
+        {state === "idle" && (
+          <button onClick={() => setState("asking")} aria-label={`Delete ${reminder.title}`} style={{ width: "44px", height: "44px", marginRight: "-10px", display: "grid", placeItems: "center", background: "none", border: "none", cursor: "pointer", color: "#64748B", flexShrink: 0 }}><Trash2 size={18} /></button>
+        )}
+      </div>
+      {state !== "idle" && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "8px", marginTop: "8px" }}>
+          <span role="status" style={{ flex: 1, fontSize: "0.85rem", color: state === "failed" ? colors.danger : "#475569" }}>{state === "failed" ? "That didn't work. Try again?" : reminder.repeatDaily ? "Delete for every day?" : "Delete this?"}</span>
+          <button onClick={() => setState("idle")} disabled={state === "deleting"} style={buttonStyle("secondary", { small: true })}>Keep</button>
+          <button onClick={() => void remove()} disabled={state === "deleting"} style={buttonStyle("danger", { small: true })}>{state === "deleting" ? "Deleting…" : "Delete"}</button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+const SHOWN = 10;
+
+function Done({ items, now }: { items: Reminder[]; now: number }) {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  return (
+    <section>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 2px", background: "none", border: "none", font: "inherit", fontWeight: 700, color: "#475569", cursor: "pointer" }}>
+        Finished ({items.length})
+        <ChevronDown size={20} style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform 0.2s" }} />
+      </button>
+      {open && (
+        <List>
+          {(all ? items : items.slice(0, SHOWN)).map((r) => <Row key={r._id} reminder={r} faded time={r.fireAt ? `${dayLabel(r.fireAt, now)}, ${clock(r.fireAt)}` : `${r.date}, ${r.time}`} />)}
+        </List>
+      )}
+      {open && !all && items.length > SHOWN && <button onClick={() => setAll(true)} style={{ ...buttonStyle("secondary", { full: true, small: true }), marginTop: "10px" }}>Show all {items.length}</button>}
+    </section>
   );
 }
