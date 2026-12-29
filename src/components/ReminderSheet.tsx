@@ -6,12 +6,15 @@ import { Pill, Volume2, X } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import { isMedicine } from "../../convex/alertRules";
 import type { Doc } from "../../convex/_generated/dataModel";
-import { dayLabel, isoDate, nextHour } from "@/utils/reminderList";
+import { dateText, isoDate, nextHour } from "@/utils/reminderList";
 import { buttonStyle, colors, inputStyle, roundIconButton } from "@/components/ui";
+import { t, translate, type Key } from "@/i18n";
+import { reminderText } from "../../convex/language";
+import { useTeddyLanguage } from "@/hooks/useTeddyLanguage";
 
-export const REMINDER_TYPES = ["Important", "General", "Daily Task"];
+export const REMINDER_TYPES: Key[] = ["Important", "General", "Daily Task"];
 
-const QUICK = [
+const QUICK: { icon: string; title: Key }[] = [
   { icon: "🍽️", title: "Food" },
   { icon: "💊", title: "Medicine" },
   { icon: "💧", title: "Water" },
@@ -59,6 +62,8 @@ export function ReminderSheet({ reminder, onClose }: { reminder?: Doc<"reminders
   const updateReminder = useMutation(api.reminders.updateReminder);
   const addReminder = useMutation(api.reminders.addReminder);
   const [form, setForm] = useState(() => ({ title: "", icon: "⏰", type: REMINDER_TYPES[0], repeatDaily: false, ...nextHour(Date.now()), ...(reminder && startFrom(reminder)) }));
+  const quick = QUICK.map((q) => ({ icon: q.icon, title: t(q.title) }));
+  const teddyLanguage = useTeddyLanguage();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const change = (part: Partial<typeof form>) => setForm((f) => ({ ...f, ...part }));
@@ -84,7 +89,7 @@ export function ReminderSheet({ reminder, onClose }: { reminder?: Doc<"reminders
       const fields = {
         title: form.title,
         time: form.time,
-        date: form.repeatDaily ? "Every day" : dayLabel(fireAt, 0), // now = 0: always the date, never "Today"
+        date: form.repeatDaily ? "Every day" : dateText(fireAt),
         icon: form.icon,
         type: form.type,
         fireAt,
@@ -94,21 +99,21 @@ export function ReminderSheet({ reminder, onClose }: { reminder?: Doc<"reminders
       onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      setError(message.match(/Uncaught Error: (.*)/)?.[1] ?? "That didn't save. Check your connection and try again.");
+      setError(translate(message.match(/Uncaught Error: (.*)/)?.[1] ?? "That didn't save. Check your connection and try again."));
       setSaving(false);
     }
   };
 
   return (
     <div onClick={(e) => e.target === e.currentTarget && onClose()} style={{ position: "fixed", inset: 0, backgroundColor: "rgba(15,23,42,0.5)", display: "flex", alignItems: "flex-end", justifyContent: "center", zIndex: 9999 }}>
-      <form role="dialog" aria-modal="true" aria-label={reminder ? "Change reminder" : "New reminder"} onSubmit={save} style={{ backgroundColor: "#fff", borderRadius: "28px 28px 0 0", padding: "20px 20px 0", width: "100%", maxWidth: "480px", maxHeight: "92dvh", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px" }}>
+      <form role="dialog" aria-modal="true" aria-label={reminder ? t("Change reminder") : t("New reminder")} onSubmit={save} style={{ backgroundColor: "#fff", borderRadius: "28px 28px 0 0", padding: "20px 20px 0", width: "100%", maxWidth: "480px", maxHeight: "92dvh", overflowY: "auto", display: "flex", flexDirection: "column", gap: "16px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <h2 style={{ margin: 0, fontSize: "1.25rem" }}>{reminder ? "Change reminder" : "New reminder"}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" style={roundIconButton}><X size={20} /></button>
+          <h2 style={{ margin: 0, fontSize: "1.25rem" }}>{reminder ? t("Change reminder") : t("New reminder")}</h2>
+          <button type="button" onClick={onClose} aria-label={t("Close")} style={roundIconButton}><X size={20} /></button>
         </div>
 
-        <div role="group" aria-label="Quick choices" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px" }}>
-          {QUICK.map((q) => {
+        <div role="group" aria-label={t("Quick choices")} style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px" }}>
+          {quick.map((q) => {
             const on = form.title === q.title;
             return (
               <button key={q.title} type="button" aria-pressed={on} onClick={() => change(q)} style={{ font: "inherit", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)", padding: "10px 2px 8px", borderRadius: "16px", border: `2px solid ${on ? colors.primary : "transparent"}`, backgroundColor: on ? colors.primarySoft : "#F8FAFC", cursor: "pointer" }}>
@@ -120,31 +125,31 @@ export function ReminderSheet({ reminder, onClose }: { reminder?: Doc<"reminders
         </div>
 
         <label>
-          <span style={labelStyle}>What for?</span>
-          <input type="text" value={form.title} onChange={(e) => change({ title: e.target.value })} placeholder="Pick one above or type your own" maxLength={100} style={inputStyle} required />
+          <span style={labelStyle}>{t("What for?")}</span>
+          <input type="text" value={form.title} onChange={(e) => change({ title: e.target.value })} placeholder={t("Pick one above or type your own")} maxLength={100} style={inputStyle} required />
         </label>
 
         <div style={{ display: "grid", gridTemplateColumns: form.repeatDaily ? "1fr" : "1fr 1fr", gap: "12px" }}>
           <label style={{ minWidth: 0 }}>
-            <span style={labelStyle}>Time</span>
+            <span style={labelStyle}>{t("Time")}</span>
             <input type="time" value={form.time} onChange={(e) => change({ time: e.target.value })} style={inputStyle} required />
           </label>
           {!form.repeatDaily && (
             <label style={{ minWidth: 0 }}>
-              <span style={labelStyle}>Date</span>
+              <span style={labelStyle}>{t("Date")}</span>
               <input type="date" value={form.rawDate} min={isoDate(new Date())} onChange={(e) => change({ rawDate: e.target.value })} style={inputStyle} required />
             </label>
           )}
         </div>
 
         <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontWeight: 600, cursor: "pointer" }}>
-          Repeat every day
+          {t("Repeat every day")}
           <input type="checkbox" checked={form.repeatDaily} onChange={(e) => change({ repeatDaily: e.target.checked })} style={{ width: "22px", height: "22px", accentColor: colors.primary }} />
         </label>
 
         <div>
-          <span style={labelStyle}>Picture</span>
-          <div role="group" aria-label="Picture" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", margin: "0 -20px", padding: "2px 20px" }}>
+          <span style={labelStyle}>{t("Picture")}</span>
+          <div role="group" aria-label={t("Picture")} style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", margin: "0 -20px", padding: "2px 20px" }}>
             {ICONS.map((icon) => (
               <button key={icon} type="button" aria-label={icon} aria-pressed={form.icon === icon} onClick={() => change({ icon })} style={{ width: "44px", height: "44px", flexShrink: 0, fontSize: "1.3rem", borderRadius: "14px", border: `2px solid ${form.icon === icon ? colors.primary : "transparent"}`, backgroundColor: form.icon === icon ? colors.primarySoft : "#F8FAFC", cursor: "pointer" }}>{icon}</button>
             ))}
@@ -152,27 +157,27 @@ export function ReminderSheet({ reminder, onClose }: { reminder?: Doc<"reminders
         </div>
 
         <div>
-          <span style={labelStyle}>Kind</span>
-          <div role="group" aria-label="Kind" style={{ display: "flex", gap: "8px" }}>
-            {REMINDER_TYPES.map((type) => <button key={type} type="button" aria-pressed={form.type === type} onClick={() => change({ type })} style={chipStyle(form.type === type)}>{type}</button>)}
+          <span style={labelStyle}>{t("Kind")}</span>
+          <div role="group" aria-label={t("Kind")} style={{ display: "flex", gap: "8px" }}>
+            {REMINDER_TYPES.map((type) => <button key={type} type="button" aria-pressed={form.type === type} onClick={() => change({ type })} style={chipStyle(form.type === type)}>{t(type)}</button>)}
           </div>
         </div>
 
         {form.title.trim() && (
           <div style={{ display: "flex", gap: "10px", padding: "12px 14px", borderRadius: "14px", backgroundColor: colors.primarySoft, color: "#004E87", fontSize: "0.9rem" }}>
             <Volume2 size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
-            <span>The teddy will say: &ldquo;It is {form.time}, time for {form.title.trim()}&rdquo;</span>
+            <span>{t("The teddy will say: “{sentence}”", { sentence: reminderText({ time: form.time, title: form.title.trim() }, teddyLanguage) })}</span>
           </div>
         )}
         {isMedicine(form) && (
           <div style={{ display: "flex", gap: "10px", fontSize: "0.9rem", color: "#475569" }}>
             <Pill size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
-            <span>At this time the app asks if it was given, and keeps your answer for the report.</span>
+            <span>{t("At this time the app asks if it was given, and keeps your answer for the report.")}</span>
           </div>
         )}
         <div style={{ position: "sticky", bottom: 0, margin: "0 -20px", padding: "10px 20px calc(16px + env(safe-area-inset-bottom))", backgroundColor: "#fff" }}>
           {error && <div role="alert" style={{ color: colors.danger, fontSize: "0.9rem", marginBottom: "8px" }}>{error}</div>}
-          <button type="submit" disabled={saving} style={buttonStyle("primary", { full: true })}>{saving ? "Saving…" : reminder ? "Save changes" : "Save reminder"}</button>
+          <button type="submit" disabled={saving} style={buttonStyle("primary", { full: true })}>{saving ? t("Saving…") : reminder ? t("Save changes") : t("Save reminder")}</button>
         </div>
       </form>
     </div>

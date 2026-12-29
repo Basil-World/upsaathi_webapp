@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { getOwn, requireScope, vScope, type Scope } from "./access";
+import { languageOf, localize } from "./language";
 import { STARTER_ASPECT, STARTER_SIGNS } from "./signTemplates";
 
 // Custom signs: each sign has a name, what the teddy says, and examples (21 hand
@@ -223,9 +224,10 @@ export type SignSet = {
   samples: { landmarks: { x: number; y: number }[]; aspect: number }[];
 }[];
 
-// The sign set used for recognition: signs with at least one example.
+// The sign set used for recognition: signs with at least one example, in the teddy's language.
 export async function loadSignSet(ctx: QueryCtx, scope: Scope): Promise<SignSet> {
   const signs = await signsOf(ctx, scope);
+  const language = await languageOf(ctx, scope);
   const out: SignSet = [];
   for (const sign of signs) {
     if (sign.sampleCount === 0) continue;
@@ -237,7 +239,7 @@ export async function loadSignSet(ctx: QueryCtx, scope: Scope): Promise<SignSet>
     if (samples.length === 0) continue;
     out.push({
       name: sign.name,
-      speak: sign.speak,
+      speak: localize(sign.speak, language),
       samples: samples.map((s) => ({ landmarks: s.landmarks, aspect: s.aspect })),
     });
   }

@@ -8,6 +8,7 @@ import { loadSignSet, storeSamples } from "./signs";
 import { SignClassifier, type SignExample } from "./signClassifier";
 import { getOwn, requireScope, vScope, type Scope } from "./access";
 import { NOT_RECOGNISED_SPEECH } from "./phrases";
+import { languageOf, localize } from "./language";
 import { STARTER_ASPECT, STARTER_SIGNS } from "./signTemplates";
 
 // Sign reading with the teddy's ESP32-CAM:
@@ -513,7 +514,7 @@ async function finishResult(ctx: MutationCtx, capture: Doc<"sign_captures">, inp
   if (result.sign && !confident) {
     result.reason = `not sure it was "${result.sign}" (${Math.round(result.confidence * 100)}%)`;
   }
-  const spoken = confident ? (speak ?? result.sign!) : NOT_RECOGNISED_SPEECH;
+  const spoken = localize(confident ? (speak ?? result.sign!) : NOT_RECOGNISED_SPEECH, await languageOf(ctx, capture.teddy));
   const speechCommandId = await queueSpeech(ctx, capture.teddy, { text: spoken, keep: true });
   await ctx.db.patch(capture._id, {
     ...result,

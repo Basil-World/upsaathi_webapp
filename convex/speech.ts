@@ -1,9 +1,10 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { vScope } from "./access";
 import { findClip, keepClip, voiceKey } from "./clips";
+import { languageOf, reminderText } from "./language";
 import { COMMON_PHRASES } from "./phrases";
 import { MAX_PENDING_AGE_MS, synthesizeWav } from "./speaker";
 
@@ -34,12 +35,11 @@ export const prepare = internalAction({
   args: {},
   returns: v.object({ made: v.number(), left: v.number() }),
   handler: async (ctx): Promise<{ made: number; left: number }> => {
-    const voice = voiceKey();
     const texts: string[] = await ctx.runQuery(internal.speech.missing, {});
     let made = 0;
     for (const text of texts.slice(0, PER_RUN)) {
       try {
-        await ctx.runMutation(internal.speech.keep, { text, voice, storageId: await makeFile(ctx, text) });
+        await ctx.runMutation(internal.speech.keep, { text, voice: voiceKey(text), storageId: await makeFile(ctx, text) });
         made++;
       } catch (e) {
         // Most likely no key or no quota: the rest would fail too. The teddy still makes speech when asked.
@@ -55,15 +55,20 @@ export const prepare = internalAction({
 
 // ─── reminders ───────────────────────────────────────────────────────────────
 
-export const reminderText = (r: { time: string; title: string }) => `It is ${r.time}, time for ${r.title}`;
+/** What the teddy will say for a reminder, and the speech for it if that was already made. */
+export async function reminderSpeech(ctx: QueryCtx, reminder: Doc<"reminders">) {
+  const text = reminderText(reminder, await languageOf(ctx, reminder.teddy));
+  const { clip } = reminder;
+  return { text, ready: clip?.text === text && clip.voice === voiceKey(text) ? clip.storageId : undefined };
+}
 
 export const reminderToMake = internalQuery({
   args: { reminderId: v.id("reminders") },
   handler: async (ctx, args) => {
     const reminder = await ctx.db.get(args.reminderId);
     if (!reminder) return null;
-    const text = reminderText(reminder);
-    return reminder.clip?.text === text && reminder.clip.voice === voiceKey() ? null : text;
+    const { text, ready } = await reminderSpeech(ctx, reminder);
+    return ready ? null : text;
   },
 });
 
@@ -72,9 +77,8 @@ export const prepareReminder = internalAction({
   handler: async (ctx, args) => {
     const text: string | null = await ctx.runQuery(internal.speech.reminderToMake, args);
     if (text === null) return;
-    const voice = voiceKey();
     try {
-      await ctx.runMutation(internal.speech.saveReminderClip, { ...args, clip: { text, voice, storageId: await makeFile(ctx, text) } });
+      await ctx.runMutation(internal.speech.saveReminderClip, { ...args, clip: { text, voice: voiceKey(text), storageId: await makeFile(ctx, text) } });
     } catch (e) {
       // Not needed: the speech is then made when the reminder is due
       console.error(`Could not prepare a reminder: ${e instanceof Error ? e.message : e}`);
@@ -87,7 +91,7 @@ export const saveReminderClip = internalMutation({
   handler: async (ctx, { reminderId, clip }) => {
     const reminder = await ctx.db.get(reminderId);
     // Deleted or changed while the speech was being made
-    if (!reminder || reminderText(reminder) !== clip.text) return void (await ctx.storage.delete(clip.storageId));
+    if (!reminder || (await reminderSpeech(ctx, reminder)).text !== clip.text) return void (await ctx.storage.delete(clip.storageId));
     if (reminder.clip) await ctx.scheduler.runAfter(MAX_PENDING_AGE_MS, internal.speech.deleteFile, { storageId: reminder.clip.storageId });
     await ctx.db.patch(reminderId, { clip });
   },

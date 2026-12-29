@@ -9,6 +9,7 @@ import { OUTCOMES } from "../../convex/alertRules";
 import { formatWhen } from "@/utils/alertDisplay";
 import { BigButton, Penguin, playCss as css } from "@/components/play/kit";
 import { roundIconButton } from "@/components/ui";
+import { t, translate } from "@/i18n";
 
 // A soft colour behind each picture, in the order of OUTCOMES
 const TINTS = ["#FFEFD2", "#E6E3FA", "#FFE1DA", "#DDEBFF", "#E3F4E4", "#E9EEF5"];
@@ -49,27 +50,27 @@ export function OutcomeSheet({ alert, now, onClose }: { alert: Doc<"alerts">; no
   const fall = alert.type === "fall_detection";
   return (
     <div onClick={(e) => e.target === e.currentTarget && onClose()} style={{ position: "fixed", inset: 0, backgroundColor: "rgba(15,23,42,0.55)", display: "flex", alignItems: "flex-end", justifyContent: "center", zIndex: 9999 }}>
-      <div role="dialog" aria-modal="true" aria-label="What happened?" className={css.sheet}>
+      <div role="dialog" aria-modal="true" aria-label={t("What happened?")} className={css.sheet}>
         <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
           <Penguin height={104} happy={state === "saved"} />
           <div className={css.bubble} style={{ paddingRight: "48px" }}>
-            <h2 ref={heading} tabIndex={-1} style={{ fontSize: "1.3rem", fontWeight: 800, outline: "none" }}>{state === "saved" ? "Thank you!" : "What happened?"}</h2>
-            <p role="status" style={{ fontSize: "0.9rem" }}>{state === "saved" ? "Saved for your report." : `${fall ? "Fall" : "Crying"} at ${formatWhen(alert.timestamp, now)}`}</p>
+            <h2 ref={heading} tabIndex={-1} style={{ fontSize: "1.3rem", fontWeight: 800, outline: "none" }}>{state === "saved" ? t("Thank you!") : t("What happened?")}</h2>
+            <p role="status" style={{ fontSize: "0.9rem" }}>{state === "saved" ? t("Saved for your report.") : t(fall ? "Fall at {when}" : "Crying at {when}", { when: formatWhen(alert.timestamp, now) })}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" style={{ ...roundIconButton, position: "absolute", top: "14px", right: "14px" }}><X size={20} /></button>
+          <button type="button" onClick={onClose} aria-label={t("Close")} style={{ ...roundIconButton, position: "absolute", top: "14px", right: "14px" }}><X size={20} /></button>
         </div>
-        <div role="group" aria-label="Answers" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px" }}>
+        <div role="group" aria-label={t("Answers")} style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px" }}>
           {Object.entries(OUTCOMES[alert.type] ?? {}).map(([key, o], i) => (
             <button key={key} type="button" aria-pressed={picked === key} onClick={() => void save(key)} className={css.tile}>
               <span aria-hidden className={css.face} style={{ backgroundColor: TINTS[i % TINTS.length] }}>{o.icon}</span>
-              {o.label}
+              {translate(o.label)}
               {picked === key && <span aria-hidden className={`${css.tick} ${css.pop}`}><Check size={15} strokeWidth={3.5} /></span>}
             </button>
           ))}
         </div>
-        {picked && <input aria-label="Note (optional)" className={css.field} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={fall ? "Add a note, e.g. near the sofa" : "Add a note, e.g. missed the nap"} style={{ minHeight: "52px", fontSize: "1rem" }} />}
-        {state === "failed" && <p role="alert" style={{ color: "#B91C1C", fontWeight: 700 }}>That didn&apos;t save. Check your connection and try again.</p>}
-        <BigButton tone={picked ? "blue" : "plain"} disabled={state === "saving"} onClick={() => void finish()}>{!picked ? "Skip" : state === "saving" ? "Saving…" : state === "failed" ? "Try again" : "Done"}</BigButton>
+        {picked && <input aria-label={t("Note (optional)")} className={css.field} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={fall ? t("Add a note, e.g. near the sofa") : t("Add a note, e.g. missed the nap")} style={{ minHeight: "52px", fontSize: "1rem" }} />}
+        {state === "failed" && <p role="alert" style={{ color: "#B91C1C", fontWeight: 700 }}>{t("That didn't save. Check your connection and try again.")}</p>}
+        <BigButton tone={picked ? "blue" : "plain"} disabled={state === "saving"} onClick={() => void finish()}>{!picked ? t("Skip") : state === "saving" ? t("Saving…") : state === "failed" ? t("Try again") : t("Done")}</BigButton>
       </div>
     </div>
   );

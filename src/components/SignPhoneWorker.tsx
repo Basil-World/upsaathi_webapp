@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { t } from "@/i18n";
 
 // Reads the teddy camera's photos on this phone. While the app is open it watches for
 // a capture that is waiting to be read (signCamera.pendingForPhone), claims it, finds
@@ -111,7 +112,7 @@ export default function SignPhoneWorker() {
         fontSize: "0.85rem", fontWeight: 600, boxShadow: "0 4px 12px rgba(0,0,0,0.2)",
       }}
     >
-      Reading the sign on this phone…
+      {t("Reading the sign on this phone…")}
     </div>
   );
 }

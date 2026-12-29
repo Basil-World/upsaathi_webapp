@@ -14,6 +14,7 @@ import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors } from "
 import { useNow } from "@/utils/alertDisplay";
 import { clock, dayLabel, inText, splitReminders, type Upcoming } from "@/utils/reminderList";
 import { teddyStatus } from "@/utils/teddyStatus";
+import { t } from "@/i18n";
 
 type Reminder = Doc<"reminders">;
 
@@ -30,25 +31,25 @@ export default function RemindersPage() {
 
   return (
     <Screen>
-      <PageHeader title="Reminders" tab right={<TopIcons />} />
+      <PageHeader title={t("Reminders")} tab right={<TopIcons />} />
 
       <WaitingMedicines now={now} />
       {next && <NextCard reminder={next} now={now} teddyOff={teddy === "offline" || teddy === "never"} />}
-      <button onClick={() => setSheet("new")} style={buttonStyle("primary", { full: true })}><Plus size={20} /> Add reminder</button>
+      <button onClick={() => setSheet("new")} style={buttonStyle("primary", { full: true })}><Plus size={20} />{" "}{t("Add reminder")}</button>
 
       {reminders && reminders.length > 0 && (
-        <div role="group" aria-label="Kind of reminder" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", margin: "0 -20px", padding: "0 20px" }}>
-          {[null, ...REMINDER_TYPES].map((t) => <button key={t} aria-pressed={type === t} onClick={() => setType(t)} style={chipStyle(type === t)}>{t ?? "All"}</button>)}
+        <div role="group" aria-label={t("Kind of reminder")} style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", margin: "0 -20px", padding: "0 20px" }}>
+          {[null, ...REMINDER_TYPES].map((kind) => <button key={kind} aria-pressed={type === kind} onClick={() => setType(kind)} style={chipStyle(type === kind)}>{t(kind ?? "All")}</button>)}
         </div>
       )}
 
       {reminders === undefined ? (
-        <EmptyState>Loading…</EmptyState>
+        <EmptyState>{t("Loading…")}</EmptyState>
       ) : days.length === 0 ? (
         <EmptyState>
           <div aria-hidden style={{ fontSize: "2.6rem", lineHeight: 1.3 }}>⏰</div>
-          <div style={{ fontWeight: 700, color: "var(--text-main)" }}>Nothing coming up</div>
-          {type ? `No ${type.toLowerCase()} reminders are waiting.` : "Add food, medicine or nap times and the teddy will say them aloud."}
+          <div style={{ fontWeight: 700, color: "var(--text-main)" }}>{t("Nothing coming up")}</div>
+          {type ? t("Nothing of this kind is waiting.") : t("Add food, medicine or nap times and the teddy will say them aloud.")}
         </EmptyState>
       ) : (
         days.map((day) => (
@@ -59,7 +60,7 @@ export default function RemindersPage() {
         ))
       )}
 
-      {(reminders ?? []).some((r) => isMedicine(r)) && <Link href="/report" style={{ ...buttonStyle("secondary", { full: true, small: true }), textDecoration: "none" }}>See what medicine was given</Link>}
+      {(reminders ?? []).some((r) => isMedicine(r)) && <Link href="/report" style={{ ...buttonStyle("secondary", { full: true, small: true }), textDecoration: "none" }}>{t("See what medicine was given")}</Link>}
       {done.length > 0 && <Done items={done} now={now} onEdit={setSheet} />}
       {sheet && <ReminderSheet reminder={sheet === "new" ? undefined : sheet} onClose={close} />}
     </Screen>
@@ -71,14 +72,14 @@ function NextCard({ reminder, now, teddyOff }: { reminder: Upcoming; now: number
     <div style={{ borderRadius: "24px", padding: "18px", color: "#fff", background: "linear-gradient(130deg, #213592, #005999)", boxShadow: "0 8px 20px rgba(33,53,146,0.25)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>Next · {inText(reminder.fireAt, now)}</div>
+          <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>{t("Next · {soon}", { soon: inText(reminder.fireAt, now) })}</div>
           <div style={{ fontSize: "2.1rem", fontWeight: 800, lineHeight: 1.2 }}>{clock(reminder.fireAt)}</div>
           <div style={{ fontSize: "1.05rem", fontWeight: 600, overflowWrap: "anywhere" }}>{reminder.title}</div>
         </div>
         <span aria-hidden style={{ width: "72px", height: "72px", borderRadius: "24px", backgroundColor: "rgba(255,255,255,0.18)", display: "grid", placeItems: "center", fontSize: "2.3rem", flexShrink: 0 }}>{reminder.icon}</span>
       </div>
       <div style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px solid rgba(255,255,255,0.25)", fontSize: "0.85rem" }}>
-        {teddyOff ? "The teddy is offline now. It can only say this once it is back on." : "The teddy will say this aloud."}
+        {teddyOff ? t("The teddy is offline now. It can only say this once it is back on.") : t("The teddy will say this aloud.")}
       </div>
     </div>
   );
@@ -107,22 +108,22 @@ function Row({ reminder, now, time, faded, onEdit }: { reminder: Reminder; now: 
           <div style={{ fontWeight: 600, overflowWrap: "anywhere", color: faded ? "#475569" : undefined }}>{reminder.title}</div>
           <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: "8px", fontSize: "0.82rem", color: "#475569" }}>
             <span style={{ fontWeight: 700, color: faded ? undefined : colors.primary }}>{time}</span>
-            {reminder.repeatDaily && <span style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}><Repeat size={12} /> Every day</span>}
+            {reminder.repeatDaily && <span style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}><Repeat size={12} />{" "}{t("Every day")}</span>}
           </div>
-          {reminder.missedAt !== undefined && <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "#9A4006" }}>The teddy was offline and didn&apos;t say this{reminder.repeatDaily ? ` (${dayLabel(reminder.missedAt, now)})` : ""}</div>}
+          {reminder.missedAt !== undefined && <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "#9A4006" }}>{t("The teddy was offline and didn't say this")}{reminder.repeatDaily && ` (${dayLabel(reminder.missedAt, now)})`}</div>}
         </div>
         {state === "idle" && (
-          <button onClick={() => onEdit(reminder)} aria-label={`Change ${reminder.title}`} style={{ width: "44px", height: "44px", marginRight: "-12px", display: "grid", placeItems: "center", background: "none", border: "none", cursor: "pointer", color: "#475569", flexShrink: 0 }}><Pencil size={18} /></button>
+          <button onClick={() => onEdit(reminder)} aria-label={t("Change {title}", { title: reminder.title })} style={{ width: "44px", height: "44px", marginRight: "-12px", display: "grid", placeItems: "center", background: "none", border: "none", cursor: "pointer", color: "#475569", flexShrink: 0 }}><Pencil size={18} /></button>
         )}
         {state === "idle" && (
-          <button onClick={() => setState("asking")} aria-label={`Delete ${reminder.title}`} style={{ width: "44px", height: "44px", marginRight: "-10px", display: "grid", placeItems: "center", background: "none", border: "none", cursor: "pointer", color: "#64748B", flexShrink: 0 }}><Trash2 size={18} /></button>
+          <button onClick={() => setState("asking")} aria-label={t("Delete {title}", { title: reminder.title })} style={{ width: "44px", height: "44px", marginRight: "-10px", display: "grid", placeItems: "center", background: "none", border: "none", cursor: "pointer", color: "#64748B", flexShrink: 0 }}><Trash2 size={18} /></button>
         )}
       </div>
       {state !== "idle" && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "8px", marginTop: "8px" }}>
-          <span role="status" style={{ flex: 1, fontSize: "0.85rem", color: state === "failed" ? colors.danger : "#475569" }}>{state === "failed" ? "That didn't work. Try again?" : reminder.repeatDaily ? "Delete for every day?" : "Delete this?"}</span>
-          <button onClick={() => setState("idle")} disabled={state === "deleting"} style={buttonStyle("secondary", { small: true })}>Keep</button>
-          <button onClick={() => void remove()} disabled={state === "deleting"} style={buttonStyle("danger", { small: true })}>{state === "deleting" ? "Deleting…" : "Delete"}</button>
+          <span role="status" style={{ flex: 1, fontSize: "0.85rem", color: state === "failed" ? colors.danger : "#475569" }}>{state === "failed" ? t("That didn't work. Try again?") : reminder.repeatDaily ? t("Delete for every day?") : t("Delete this?")}</span>
+          <button onClick={() => setState("idle")} disabled={state === "deleting"} style={buttonStyle("secondary", { small: true })}>{t("Keep")}</button>
+          <button onClick={() => void remove()} disabled={state === "deleting"} style={buttonStyle("danger", { small: true })}>{state === "deleting" ? t("Deleting…") : t("Delete")}</button>
         </div>
       )}
     </li>
@@ -137,7 +138,7 @@ function Done({ items, now, onEdit }: { items: Reminder[]; now: number; onEdit: 
   return (
     <section>
       <button onClick={() => setOpen(!open)} aria-expanded={open} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 2px", background: "none", border: "none", font: "inherit", fontWeight: 700, color: "#475569", cursor: "pointer" }}>
-        Finished ({items.length})
+        {t("Finished ({count})", { count: items.length })}
         <ChevronDown size={20} style={{ transform: open ? "rotate(180deg)" : undefined, transition: "transform 0.2s" }} />
       </button>
       {open && (
@@ -145,7 +146,7 @@ function Done({ items, now, onEdit }: { items: Reminder[]; now: number; onEdit: 
           {(all ? items : items.slice(0, SHOWN)).map((r) => <Row key={r._id} reminder={r} now={now} onEdit={onEdit} faded time={r.fireAt ? `${dayLabel(r.fireAt, now)}, ${clock(r.fireAt)}` : `${r.date}, ${r.time}`} />)}
         </List>
       )}
-      {open && !all && items.length > SHOWN && <button onClick={() => setAll(true)} style={{ ...buttonStyle("secondary", { full: true, small: true }), marginTop: "10px" }}>Show all {items.length}</button>}
+      {open && !all && items.length > SHOWN && <button onClick={() => setAll(true)} style={{ ...buttonStyle("secondary", { full: true, small: true }), marginTop: "10px" }}>{t("Show all {count}", { count: items.length })}</button>}
     </section>
   );
 }

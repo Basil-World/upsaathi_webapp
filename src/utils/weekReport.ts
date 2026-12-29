@@ -1,3 +1,5 @@
+import { currentLanguage, locale, t, type Key } from "@/i18n";
+
 // Turns the times of cries and falls into days of the caregiver's own time zone.
 
 export const DAYS = 7;
@@ -90,14 +92,17 @@ export function weekReport(data: Detections, now: number, days = DAYS) {
 
 export type WeekReport = ReturnType<typeof weekReport>;
 
-export function comparedText({ total, before }: { total: number; before: number }, period = "the week before", comparable = true) {
-  if (!comparable) return "Nothing earlier to compare yet";
-  if (total === before) return `Same as ${period}`;
-  return `${Math.abs(total - before)} ${total < before ? "fewer" : "more"} than ${period}`;
+export function comparedText({ total, before }: { total: number; before: number }, period: Key = "the week before", comparable = true) {
+  if (!comparable) return t("Nothing earlier to compare yet");
+  if (total === before) return t("Same as {period}", { period: t(period) });
+  return t(total < before ? "{n} fewer than {period}" : "{n} more than {period}", { n: Math.abs(total - before), period: t(period) });
 }
 
 /** One number per week, for reports too long to show each day. */
 export const perWeek = (perDay: number[]) =>
   Array.from({ length: perDay.length / DAYS }, (_, w) => perDay.slice(w * DAYS, (w + 1) * DAYS).reduce((a, b) => a + b, 0));
 
-export const dayName = (ms: number, style: "narrow" | "short" | "long" = "short") => new Date(ms).toLocaleDateString([], { weekday: style });
+export const dayName = (ms: number, style: "narrow" | "short" | "long" = "short") => new Date(ms).toLocaleDateString(locale(), { weekday: style });
+
+/** The day's name under a chart. Malayalam's shortest names are still too wide for that, so it has its own. */
+export const dayLabel = (ms: number, style: "narrow" | "short") => (currentLanguage() === "ml" ? ["ഞാ", "തി", "ചൊ", "ബു", "വ്യാ", "വെ", "ശ"][new Date(ms).getDay()] : dayName(ms, style));

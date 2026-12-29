@@ -19,14 +19,15 @@ import { telHref } from "@/utils/emergencyContact";
 import { locationStatus } from "@/utils/locationDisplay";
 import { clock } from "@/utils/reminderList";
 import { teddyStatus } from "@/utils/teddyStatus";
-import { comparedText, dayName } from "@/utils/weekReport";
+import { comparedText, dayLabel, dayName } from "@/utils/weekReport";
 import { Contained, buttonStyle, cardStyle, colors, glassShadow } from "@/components/ui";
+import { currentLanguage, t, translate } from "@/i18n";
 
 const CAMERA_ONLINE_MS = 30_000;
 
 function greeting() {
   const hour = new Date().getHours();
-  return hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  return t(hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening");
 }
 
 /** A cry or fall happening now. It can only be cleared by saying the child was checked. */
@@ -52,22 +53,22 @@ function AlarmCard({ alert, waiting, now, onChecked }: { alert: Doc<"alerts">; w
       <Link href={alertRoute(alert.type)} style={{ display: "flex", alignItems: "center", gap: "12px", color: "inherit", textDecoration: "none" }}>
         <Icon size={30} style={{ flexShrink: 0, animation: "pulse 1s infinite" }} />
         <span style={{ flex: 1 }}>
-          <span style={{ display: "block", fontSize: "1.2rem", fontWeight: 800 }}>{fall ? "Fall detected" : "Crying now"}</span>
-          <span style={{ fontSize: "0.85rem" }}>{formatWhen(alert.timestamp, now)} · latest {formatAgo(lastSeenAt(alert), now)}</span>
+          <span style={{ display: "block", fontSize: "1.2rem", fontWeight: 800 }}>{fall ? t("Fall detected") : t("Crying now")}</span>
+          <span style={{ fontSize: "0.85rem" }}>{t("{when} · latest {ago}", { when: formatWhen(alert.timestamp, now), ago: formatAgo(lastSeenAt(alert), now) })}</span>
         </span>
         <ChevronRight size={20} />
       </Link>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "14px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px", marginTop: "14px" }}>
         <button onClick={() => void checked()} disabled={state === "saving"} style={{ ...small, backgroundColor: "#fff", color: "#B91C1C" }}>
-          <CheckCircle2 size={18} /> {state === "saving" ? "Saving…" : waiting > 1 ? `I've checked all ${waiting}` : "I've checked"}
+          <CheckCircle2 size={18} /> {state === "saving" ? t("Saving…") : waiting > 1 ? t("I've checked all {waiting}", { waiting }) : t("I've checked")}
         </button>
         <Link href={contact.phone ? telHref(contact.phone) : "/profile#contact"} style={{ ...small, border: "2px solid #fff", minWidth: 0 }}>
           {contact.phone ? <Phone size={18} style={{ flexShrink: 0 }} /> : <UserPlus size={18} style={{ flexShrink: 0 }} />}
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{contact.phone ? `Call ${contact.name || "contact"}` : "Add contact"}</span>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{contact.phone ? contact.name ? t("Call {name}", { name: contact.name }) : t("Call contact") : t("Add contact")}</span>
         </Link>
       </div>
       {waiting > 1 && <div style={{ marginTop: "10px", fontSize: "0.85rem" }}>{clearsText(waiting, alert.type)}</div>}
-      {state === "failed" && <div style={{ marginTop: "10px", fontSize: "0.85rem" }}>That didn&apos;t save. Check your connection and try again.</div>}
+      {state === "failed" && <div style={{ marginTop: "10px", fontSize: "0.85rem" }}>{t("That didn't save. Check your connection and try again.")}</div>}
     </div>
   );
 }
@@ -99,30 +100,30 @@ function WeekCards({ now }: { now: number }) {
   // The same scale for both, so one fall never looks as big as many cries
   const max = r ? Math.max(4, ...r.cries.perDay, ...r.falls.perDay) : 0;
   const tiles = [
-    { name: "Cries", href: "/cry-detection", icon: <Radio size={16} color={CRY_COLOR} />, color: CRY_COLOR, counts: r?.cries },
-    { name: "Falls", href: "/fall-detection", icon: <AlertTriangle size={16} color={FALL_COLOR} />, color: FALL_COLOR, counts: r?.falls },
+    { name: t("Cries"), href: "/cry-detection", icon: <Radio size={16} color={CRY_COLOR} />, color: CRY_COLOR, counts: r?.cries },
+    { name: t("Falls"), href: "/fall-detection", icon: <AlertTriangle size={16} color={FALL_COLOR} />, color: FALL_COLOR, counts: r?.falls },
   ];
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px" }}>
         {tiles.map(({ name, href, icon, color, counts }) => (
           <Link key={name} href={href} style={{ ...cardStyle, padding: "14px", minHeight: "176px", color: "inherit", textDecoration: "none" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.85rem", fontWeight: 600, color: "#475569" }}>{icon} {name}</div>
             <div style={{ fontSize: "1.9rem", fontWeight: 800, lineHeight: 1.2 }}>{counts ? counts.total : "–"}</div>
-            <div style={{ fontSize: "0.82rem", color: "#475569", minHeight: "2.4em", lineHeight: 1.2 }}>{counts ? comparedText(counts, undefined, r?.comparable) : "Loading…"}</div>
+            <div style={{ fontSize: "0.82rem", color: "#475569", minHeight: "2.4em", lineHeight: 1.2 }}>{counts ? comparedText(counts, undefined, r?.comparable) : t("Loading…")}</div>
             {r && counts && (
               <BarChart
-                bars={r.days.map((d, i) => ({ key: d, label: dayName(d, "narrow"), value: counts.perDay[i] }))}
+                bars={r.days.map((d, i) => ({ key: d, label: currentLanguage() === "ml" && i % 2 ? "" : dayLabel(d, "narrow"), value: counts.perDay[i] }))}
                 color={color}
                 max={max}
-                summary={`${name} per day: ${r.days.map((d, i) => `${dayName(d)} ${counts.perDay[i]}`).join(", ")}`}
+                summary={`${t("{name} per day", { name })}: ${r.days.map((d, i) => `${dayName(d)} ${counts.perDay[i]}`).join(", ")}`}
               />
             )}
           </Link>
         ))}
       </div>
       {r && r.offlineDays.length > 0 && (
-        <p style={{ margin: "0 2px", fontSize: "0.82rem" }}>The teddy was offline for part of {r.offlineDays.map((d) => dayName(d)).join(", ")}, so some may be missing.</p>
+        <p style={{ margin: "0 2px", fontSize: "0.82rem" }}>{t("The teddy was offline for part of {days}, so some may be missing.", { days: r.offlineDays.map((d) => dayName(d)).join(", ") })}</p>
       )}
     </>
   );
@@ -147,7 +148,7 @@ function LocationText({ now }: { now: number }) {
 export default function Home() {
   const now = useNow(10_000);
   // The page is built ahead of time, when the caregiver's time of day isn't known
-  const hello = useSyncExternalStore(() => () => {}, greeting, () => "Hello");
+  const hello = useSyncExternalStore(() => () => {}, greeting, () => t("Hello"));
   const [asking, setAsking] = useState<Doc<"alerts"> | null>(null); // "What happened?"
   const closeSheet = useCallback(() => setAsking(null), []);
   const alerts = useQuery(api.alerts.getAlerts);
@@ -181,31 +182,31 @@ export default function Home() {
         {alarms.map((a) => <AlarmCard key={a._id} alert={a} waiting={waitingCount(alerts, a.type)} now={now} onChecked={setAsking} />)}
         {/* Never "all calm" while the teddy can't hear anything, or while something waits to be checked */}
         {teddy.status === "offline" || teddy.status === "never" ? (
-          <StatusCard href="/devices" icon={<WifiOff size={26} />} title="Not monitoring" bg="#FEE2E2" color="#991B1B"
-            text={teddy.lastSeen ? `Teddy offline, last seen ${formatAgo(teddy.lastSeen, now)}. No alerts until it reconnects.` : "The teddy has never connected."} />
+          <StatusCard href="/devices" icon={<WifiOff size={26} />} title={t("Not monitoring")} bg="#FEE2E2" color="#991B1B"
+            text={teddy.lastSeen ? t("Teddy offline, last seen {ago}. No alerts until it reconnects.", { ago: formatAgo(teddy.lastSeen, now) }) : t("The teddy has never connected.")} />
         ) : alarms.length > 0 ? null : alerts === undefined || teddy.status === "checking" ? (
-          <StatusCard href="/devices" icon={<Cpu size={26} />} title="Checking the teddy…" text="One moment" bg="#F1F5F9" color="#475569" />
+          <StatusCard href="/devices" icon={<Cpu size={26} />} title={t("Checking the teddy…")} text={t("One moment")} bg="#F1F5F9" color="#475569" />
         ) : unchecked > 0 ? null : (
-          <StatusCard href="/devices" icon={<CheckCircle2 size={26} />} title="All calm" text="The teddy is listening" bg="#DCFCE7" color="#14532D" />
+          <StatusCard href="/devices" icon={<CheckCircle2 size={26} />} title={t("All calm")} text={t("The teddy is listening")} bg="#DCFCE7" color="#14532D" />
         )}
         {alarms.length === 0 && unchecked > 0 && (
-          <StatusCard href="/alerts" icon={<AlertTriangle size={26} />} title={`${unchecked >= 50 ? "50 or more" : unchecked} not checked yet`} text="Earlier cries or falls" bg="#FEF3C7" color="#78350F" />
+          <StatusCard href="/alerts" icon={<AlertTriangle size={26} />} title={unchecked >= 50 ? t("50 or more not checked yet") : t("{unchecked} not checked yet", { unchecked })} text={t("Earlier cries or falls")} bg="#FEF3C7" color="#78350F" />
         )}
 
         <Contained fallback={null}><SetupGuide /></Contained>
 
-        <SectionTitle title="Last 7 days" href="/report" link="See report" />
-        <Contained fallback={<div style={{ ...cardStyle, fontSize: "0.9rem", color: "var(--text-secondary)" }}>The charts aren&apos;t available right now.</div>}><WeekCards now={now} /></Contained>
+        <SectionTitle title={t("Last 7 days")} href="/report" link={t("See report")} />
+        <Contained fallback={<div style={{ ...cardStyle, fontSize: "0.9rem", color: "var(--text-secondary)" }}>{t("The charts aren't available right now.")}</div>}><WeekCards now={now} /></Contained>
 
-        <SectionTitle title="Play and learn" />
+        <SectionTitle title={t("Play and learn")} />
         <PlayList />
 
-        <SectionTitle title="Teddy" />
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-          <LinkCard href="/reminders" icon={<Clock size={22} />} title="Reminders" text={nextReminder ? `Next: ${nextReminder.title} at ${nextReminder.fireAt ? clock(nextReminder.fireAt) : nextReminder.time}` : "None coming up"} />
-          <LinkCard href="/teddy-sign" icon={<Hand size={22} />} title="Sign to speech" text={lastReading?.sign ? `Last: “${lastReading.sign}”` : "Read a sign"} />
-          <LinkCard href="/location" icon={<MapPin size={22} />} title="Location" text={<Contained fallback="Not available right now"><LocationText now={now} /></Contained>} />
-          <LinkCard href="/devices" icon={<Cpu size={22} />} title="Devices" text={system === undefined ? "Checking…" : `Teddy ${teddy.status === "online" ? "on" : "off"}, camera ${cameraOn ? "on" : "off"}`} />
+        <SectionTitle title={t("Teddy")} />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px" }}>
+          <LinkCard href="/reminders" icon={<Clock size={22} />} title={t("Reminders")} text={nextReminder ? t("Next: {title} at {time}", { title: nextReminder.title, time: nextReminder.fireAt ? clock(nextReminder.fireAt) : nextReminder.time }) : t("None coming up")} />
+          <LinkCard href="/teddy-sign" icon={<Hand size={22} />} title={t("Sign to speech")} text={lastReading?.sign ? t("Last: “{sign}”", { sign: translate(lastReading.sign) }) : t("Read a sign")} />
+          <LinkCard href="/location" icon={<MapPin size={22} />} title={t("Location")} text={<Contained fallback={t("Not available right now")}><LocationText now={now} /></Contained>} />
+          <LinkCard href="/devices" icon={<Cpu size={22} />} title={t("Devices")} text={system === undefined ? t("Checking…") : t(teddy.status === "online" ? (cameraOn ? "Teddy on, camera on" : "Teddy on, camera off") : cameraOn ? "Teddy off, camera on" : "Teddy off, camera off")} />
         </div>
       </section>
       {asking && <OutcomeSheet key={asking._id} alert={asking} now={now} onClose={closeSheet} />}

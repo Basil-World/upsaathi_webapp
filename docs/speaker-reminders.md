@@ -43,8 +43,14 @@ Or `{ "hasCommand": false }`. Each command is handed out once. After playing it,
 | Name | Value |
 | --- | --- |
 | `GOOGLE_TTS_API_KEY` | the API key (`AIza…`) |
-| `GOOGLE_TTS_LANGUAGE` (optional) | `en-IN` (default), `hi-IN`, `ml-IN` |
+| `GOOGLE_TTS_LANGUAGE` (optional) | `en-IN` (default), `hi-IN` |
 | `GOOGLE_TTS_VOICE` (optional) | e.g. `en-IN-Wavenet-D` |
+
+### Languages
+In Profile, a family chooses whether its teddy speaks English or Malayalam (`convex/teddyLanguage.ts`). That covers
+reminders, signs and the short common sentences; stories stay in English, and a reminder's title is said as it was typed.
+The voice follows the letters: text with Malayalam letters is spoken with Google's `ml-IN` voice, all other text with the
+one in the table above. The teddy itself needs no change, it only plays the WAV.
 
 ### 2. Teddy firmware
 `firmware/teddy_speaker/` is a reference sketch for ESP32 (Arduino core 3.x) with an I2S amp such as the MAX98357A

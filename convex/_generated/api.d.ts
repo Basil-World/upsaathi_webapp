@@ -23,6 +23,7 @@ import type * as deviceBundle from "../deviceBundle.js";
 import type * as health from "../health.js";
 import type * as heartbeats from "../heartbeats.js";
 import type * as http from "../http.js";
+import type * as language from "../language.js";
 import type * as location from "../location.js";
 import type * as phrases from "../phrases.js";
 import type * as play from "../play.js";
@@ -42,6 +43,7 @@ import type * as stories from "../stories.js";
 import type * as storyData from "../storyData.js";
 import type * as teddies from "../teddies.js";
 import type * as teddyId from "../teddyId.js";
+import type * as teddyLanguage from "../teddyLanguage.js";
 import type * as users from "../users.js";
 
 import type {
@@ -66,6 +68,7 @@ declare const fullApi: ApiFromModules<{
   health: typeof health;
   heartbeats: typeof heartbeats;
   http: typeof http;
+  language: typeof language;
   location: typeof location;
   phrases: typeof phrases;
   play: typeof play;
@@ -85,6 +88,7 @@ declare const fullApi: ApiFromModules<{
   storyData: typeof storyData;
   teddies: typeof teddies;
   teddyId: typeof teddyId;
+  teddyLanguage: typeof teddyLanguage;
   users: typeof users;
 }>;
 

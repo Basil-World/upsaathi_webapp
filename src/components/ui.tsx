@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
+import { t } from "@/i18n";
 
 // Shared look for every app page, after the Calicut Study Space app: a soft sky-to-mint
 // background (globals.css), frosted glass cards, one blue for actions, and pill buttons.
@@ -121,9 +122,9 @@ export function PageHeader({ title, backHref, tab, right }: { title: string; bac
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "12px", paddingTop: "8px" }}>
       {tab ? null : backHref ? (
-        <Link href={backHref} aria-label="Back" style={roundIconButton}>{icon}</Link>
+        <Link href={backHref} aria-label={t("Back")} style={roundIconButton}>{icon}</Link>
       ) : (
-        <button onClick={() => router.back()} aria-label="Back" style={roundIconButton}>{icon}</button>
+        <button onClick={() => router.back()} aria-label={t("Back")} style={roundIconButton}>{icon}</button>
       )}
       <h1 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700, color: "var(--text-main)", flex: 1, minWidth: 0 }}>
         {title}

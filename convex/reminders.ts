@@ -6,8 +6,7 @@ import { isMedicine } from "./alertRules";
 import { notifyPhones } from "./push";
 import { MAX_PENDING_AGE_MS, queueSpeech } from "./speaker";
 import { getOwn, requireScope } from "./access";
-import { voiceKey } from "./clips";
-import { reminderText } from "./speech";
+import { reminderSpeech } from "./speech";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_TITLE = 100;
@@ -97,11 +96,12 @@ export const fire = internalMutation({
     const reminder = await ctx.db.get(args.reminderId);
     if (!reminder || !reminder.isActive || reminder.fireAt === undefined) return;
 
-    const message = reminderText(reminder);
+    const { text: message, ready } = await reminderSpeech(ctx, reminder);
     await ctx.db.insert("alerts", {
       teddy: reminder.teddy,
       type: "reminder",
       message,
+      said: { time: reminder.time, title: reminder.title },
       timestamp: Date.now(),
       resolved: false,
       medicine: isMedicine(reminder) ? reminder.title : undefined,
@@ -109,7 +109,7 @@ export const fire = internalMutation({
     const commandId = await queueSpeech(ctx, reminder.teddy, {
       text: message,
       reminderId: reminder._id,
-      ready: reminder.clip?.text === message && reminder.clip.voice === voiceKey() ? reminder.clip.storageId : undefined,
+      ready,
     });
     await ctx.scheduler.runAfter(MAX_PENDING_AGE_MS, internal.reminders.checkSaid, { reminderId: reminder._id, commandId });
 
@@ -117,6 +117,7 @@ export const fire = internalMutation({
       const fireAt = reminder.fireAt + DAY_MS;
       const scheduledJobId = await ctx.scheduler.runAt(fireAt, internal.reminders.fire, { reminderId: reminder._id });
       await ctx.db.patch(reminder._id, { fireAt, scheduledJobId, lastFiredAt: Date.now() });
+      if (!ready) await ctx.scheduler.runAfter(0, internal.speech.prepareReminder, { reminderId: reminder._id }); // for tomorrow
     } else {
       await ctx.db.patch(reminder._id, { isActive: false, scheduledJobId: undefined, lastFiredAt: Date.now() });
     }
