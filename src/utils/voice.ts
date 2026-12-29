@@ -1,3 +1,5 @@
+import { isMalayalam } from "../../convex/language";
+
 // The phone's own voice, used by the games. One line at a time: a new line replaces the last.
 
 const ALERT_MS = 8_000; // how long the games stay quiet for a spoken alert
@@ -9,7 +11,9 @@ let stopCurrent: (() => void) | null = null;
 let quietUntil = 0;
 const alertListeners = new Set<() => void>();
 
-function pickVoice() {
+/** A voice for this text, or null when the phone has none for its language. */
+function pickVoice(text: string) {
+  if (isMalayalam(text)) return window.speechSynthesis.getVoices().find((v) => /^ml\b/i.test(v.lang)) ?? null;
   const english = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("en"));
   const indian = english.filter((v) => /^en[-_]in/i.test(v.lang));
   return indian.find((v) => FRIENDLY.test(v.name)) ?? indian[0] ?? english.find((v) => FRIENDLY.test(v.name)) ?? english[0] ?? null;
@@ -33,6 +37,18 @@ export function giveWayToAlert() {
 export function onAlert(listener: () => void) {
   alertListeners.add(listener);
   return () => void alertListeners.delete(listener);
+}
+
+/** Says an alert at once. In English when the phone has no voice for the words, so an alert is never silent. */
+export function sayAlert(text: string, english: string) {
+  if (!("speechSynthesis" in window)) return;
+  const voice = isMalayalam(text) ? pickVoice(text) : null;
+  const line = new SpeechSynthesisUtterance(voice ? text : english);
+  if (voice) {
+    line.voice = voice;
+    line.lang = voice.lang;
+  }
+  window.speechSynthesis.speak(line);
 }
 
 /** Says a text. "stopped" means something interrupted it: another line, leaving the page, or an alert. */
@@ -64,8 +80,8 @@ export function say(text: string, rate = 0.9): Promise<SpeechEnd> {
       timer = setTimeout(next, synth ? readingMs(sentence) * 2 + 3000 : readingMs(sentence));
       if (!synth) return;
       const line = new SpeechSynthesisUtterance(sentence);
-      line.voice = pickVoice();
-      line.lang = line.voice?.lang ?? "en-IN";
+      line.voice = pickVoice(sentence);
+      line.lang = line.voice?.lang ?? (isMalayalam(sentence) ? "ml-IN" : "en-IN");
       line.rate = rate;
       line.pitch = 1.1;
       let done = false;

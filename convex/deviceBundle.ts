@@ -11,7 +11,8 @@ import { findClip, voiceKey } from "./clips";
 // them offline. GET /api/device-bundle (http.ts) returns:
 //   { version, signs: [{name, speak, samples: [{landmarks, aspect}]}],
 //     audio: [{text, file, url | null, error?}] }
-// `version` changes whenever the signs, their examples or the voice change, so the
+// `version` changes whenever the signs, their examples, the language or the voice (part of the
+// file names) change, so the
 // board only re-downloads when something is new. Clips are made once per phrase and
 // voice (clips.ts) and reused, so repeated downloads cost no extra TTS.
 
@@ -35,11 +36,11 @@ function hash(s: string): string {
 }
 
 export const cachedClips = internalQuery({
-  args: { teddy: vScope, texts: v.array(v.string()), voice: v.string() },
+  args: { teddy: vScope, texts: v.array(v.string()) },
   handler: async (ctx, args) => {
     const out: { text: string; url: string | null }[] = [];
     for (const text of args.texts) {
-      const row = await findClip(ctx, args.teddy, text, args.voice);
+      const row = await findClip(ctx, args.teddy, text);
       out.push({ text, url: row ? await ctx.storage.getUrl(row.storageId) : null });
     }
     return out;
@@ -48,13 +49,13 @@ export const cachedClips = internalQuery({
 
 export async function buildDeviceBundle(ctx: ActionCtx, teddy: Scope): Promise<DeviceBundle> {
   const signs: SignSet = await ctx.runQuery(internal.signs.getSignSet, { teddy });
-  const voice = voiceKey();
   const texts = [...new Set(signs.map((s) => s.speak))];
-  const cached = await ctx.runQuery(internal.deviceBundle.cachedClips, { teddy, texts, voice });
+  const cached = await ctx.runQuery(internal.deviceBundle.cachedClips, { teddy, texts });
 
   let made = 0;
   const audio: DeviceBundle["audio"] = [];
   for (const { text, url } of cached) {
+    const voice = voiceKey(text);
     const file = `${hash(`${voice}|${text}`)}.wav`;
     if (url) {
       audio.push({ text, file, url });
@@ -76,7 +77,7 @@ export async function buildDeviceBundle(ctx: ActionCtx, teddy: Scope): Promise<D
   }
 
   const version = hash(
-    JSON.stringify({ voice, signs, clips: audio.map((a) => [a.file, a.url !== null]) }),
+    JSON.stringify({ signs, clips: audio.map((a) => [a.file, a.url !== null]) }),
   );
   return { version, signs, audio };
 }

@@ -1,3 +1,4 @@
+import { locale, t } from "@/i18n";
 import type { Doc } from "../../convex/_generated/dataModel";
 
 type Reminder = Doc<"reminders">;
@@ -10,25 +11,30 @@ const startOfDay = (ms: number, addDays = 0) => {
 };
 
 /** "2:30 PM" */
-export const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+export const clock = (ms: number) => new Date(ms).toLocaleTimeString(locale() ?? "en-US", { hour: "numeric", minute: "2-digit" });
 
 /** "Today", "Tomorrow" or "Sat, 2 Jan" */
 export function dayLabel(ms: number, now: number) {
-  if (startOfDay(ms) === startOfDay(now)) return "Today";
-  if (startOfDay(ms) === startOfDay(now, 1)) return "Tomorrow";
+  if (startOfDay(ms) === startOfDay(now)) return t("Today");
+  if (startOfDay(ms) === startOfDay(now, 1)) return t("Tomorrow");
+  return dateText(ms, locale());
+}
+
+/** "Sat, 2 Jan" */
+export function dateText(ms: number, language = "en-US") {
   const d = new Date(ms);
-  return `${d.toLocaleDateString("en-US", { weekday: "short" })}, ${d.getDate()} ${d.toLocaleDateString("en-US", { month: "short" })}`;
+  return `${d.toLocaleDateString(language, { weekday: "short" })}, ${d.getDate()} ${d.toLocaleDateString(language, { month: "short" })}`;
 }
 
 /** "now", "in 20 min", "in 3 h", "in 2 days" */
 export function inText(ms: number, now: number) {
   const minutes = Math.ceil((ms - now) / MINUTE);
-  if (minutes <= 0) return "now";
-  if (minutes < 60) return `in ${minutes} min`;
+  if (minutes <= 0) return t("now");
+  if (minutes < 60) return t("in {minutes} min", { minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `in ${hours} h`;
+  if (hours < 24) return t("in {hours} h", { hours });
   const days = Math.round((startOfDay(ms) - startOfDay(now)) / (24 * 60 * MINUTE));
-  return `in ${days} ${days === 1 ? "day" : "days"}`;
+  return days === 1 ? t("in 1 day") : t("in {days} days", { days });
 }
 
 /** Splits reminders into the ones still to come, soonest first and grouped by day, and the finished ones, latest first. */

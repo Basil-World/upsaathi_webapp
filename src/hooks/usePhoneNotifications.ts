@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { currentLanguage, t } from "@/i18n";
 import { useDemo } from "@/demo/demoMode";
 import { currentSubscription, pushSupport, subscribeWith, subscriptionDetails, type PushSupport } from "@/utils/pushSubscription";
 
@@ -46,7 +47,8 @@ export function usePhoneNotifications() {
 
   const connect = async () => {
     const details = subscriptionDetails(await subscribeWith(await getPublicKey({})));
-    await subscribe(details);
+    // Only when it isn't English, so this also works with a backend that doesn't know languages yet
+    await subscribe(currentLanguage() === "en" ? details : { ...details, language: currentLanguage() });
     return details.endpoint;
   };
 
@@ -80,7 +82,7 @@ export function usePhoneNotifications() {
       await fn();
     } catch (e) {
       console.error(e);
-      setError("That didn't work. Check your connection and try again.");
+      setError(t("That didn't work. Check your connection and try again."));
     } finally {
       setBusy(false);
     }

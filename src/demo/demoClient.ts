@@ -2,6 +2,7 @@ import type { ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id, TableNames } from "../../convex/_generated/dataModel";
+import type { Language } from "../../convex/language";
 import { STARTER_SIGNS } from "../../convex/signTemplates";
 
 // The demo: the real app with made-up data. This stands in for the Convex client, keeps
@@ -12,6 +13,8 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 type Query = FunctionReference<"query">;
 type Alert = Doc<"alerts">;
+
+const hhmm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
 
 function makeData(now: number) {
   let made = 0;
@@ -31,9 +34,9 @@ function makeData(now: number) {
     }
     if (d === 3) alerts.push(alert("fall_detection", at(d, 17), { outcome: "teddy_dropped" }));
     if (d === 16) alerts.push(alert("fall_detection", at(d, 11), { outcome: "child_fell", note: "Slipped on the mat, no injury" }));
-    if (d > 0) alerts.push(alert("reminder", at(d, 20), { message: "It is 20:00, time for Vitamin D drops", medicine: "Vitamin D drops", outcome: d % 6 === 2 ? "not_given" : "given", outcomeAt: at(d, 20) + 5 * MIN }));
+    if (d > 0) alerts.push(alert("reminder", at(d, 20), { said: { time: "20:00", title: "Vitamin D drops" }, medicine: "Vitamin D drops", outcome: d % 6 === 2 ? "not_given" : "given", outcomeAt: at(d, 20) + 5 * MIN }));
   }
-  alerts.push(alert("reminder", now - 12 * MIN, { message: "It is time for Cough syrup", medicine: "Cough syrup", resolved: false, resolvedAt: undefined }));
+  alerts.push(alert("reminder", now - 12 * MIN, { said: { time: hhmm(now - 12 * MIN), title: "Cough syrup" }, medicine: "Cough syrup", resolved: false, resolvedAt: undefined }));
 
   const next = (hour: number) => (dayStart + hour * HOUR > now ? dayStart + hour * HOUR : dayStart + DAY + hour * HOUR);
   const reminder = (title: string, icon: string, type: string, hour: number): Doc<"reminders"> => ({
@@ -46,7 +49,7 @@ function makeData(now: number) {
     plays.push({ id: `demo${made++}` as Id<"play_records">, at: at(d, 18), game, item, result: d % 5 === 4 ? "tried" : "done", level: 1, amount: undefined, easier: undefined });
   }
   const signs = STARTER_SIGNS.map((s) => ({ _id: `demo${made++}` as Id<"sign_classes">, name: s.name, speak: s.name, sampleCount: 5, createdAt: now - 30 * DAY }));
-  return { alerts, reminders: [reminder("Vitamin D drops", "💊", "Important", 20), reminder("Nap", "😴", "Daily Task", 14), reminder("Drink water", "💧", "General", 11)], plays, signs, child: { name: "Demo child", age: 5 as number | undefined }, now };
+  return { alerts, reminders: [reminder("Vitamin D drops", "💊", "Important", 20), reminder("Nap", "😴", "Daily Task", 14), reminder("Drink water", "💧", "General", 11)], plays, signs, child: { name: "Demo child", age: 5 as number | undefined }, language: "en" as Language, now };
 }
 
 const NOT_IN_DEMO = "This isn't part of the demo";
@@ -73,6 +76,7 @@ export function createDemoClient(): ConvexReactClient {
       is(api.alerts.getFallHistory, () => ofType("fall_detection")) ??
       is(api.reminders.getReminders, () => data.reminders) ??
       is(api.childProfile.get, () => data.child) ??
+      is(api.teddyLanguage.get, () => data.language) ??
       is(api.play.recent, () => data.plays.filter((p) => p.at >= since)) ??
       is(api.signs.listSigns, () => data.signs) ??
       is(api.health.getSystemStatus, () => ({
@@ -119,6 +123,7 @@ export function createDemoClient(): ConvexReactClient {
     } else if (is(api.reminders.updateReminder)) data.reminders = edit(data.reminders, id, fields);
     else if (is(api.reminders.deleteReminder)) data.reminders = data.reminders.filter((r) => r._id !== id);
     else if (is(api.childProfile.save)) data.child = { name: String(args.name), age: args.age as number | undefined };
+    else if (is(api.teddyLanguage.set)) data.language = args.language as Language;
     else if (is(api.play.record)) data.plays = [{ ...(args as Omit<(typeof data.plays)[number], "id" | "at">), id: `demo-play-${now}` as Id<"play_records">, at: now }, ...data.plays];
     else throw new Error(NOT_IN_DEMO);
     changed();

@@ -5,7 +5,7 @@ import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { upsertHeartbeat } from "./heartbeats";
 import { vScope, type Scope } from "./access";
-import { findClip, keepClip, voiceKey } from "./clips";
+import { findClip, keepClip, voiceFor, voiceKey } from "./clips";
 import { isCommon } from "./phrases";
 
 // Speaker pipeline (no broker — the teddy polls Convex over HTTPS):
@@ -17,7 +17,7 @@ import { isCommon } from "./phrases";
 //
 // Environment variables (Convex dashboard -> Settings -> Environment Variables):
 //   GOOGLE_TTS_API_KEY   Google Cloud API key with the Text-to-Speech API enabled (required)
-//   GOOGLE_TTS_LANGUAGE  e.g. en-IN (default), hi-IN, ml-IN
+//   GOOGLE_TTS_LANGUAGE  e.g. en-IN (default), hi-IN. Malayalam text always gets a Malayalam voice.
 //   GOOGLE_TTS_VOICE     optional voice name, e.g. en-IN-Wavenet-D
 
 export const MAX_SPEECH_CHARS = 500;
@@ -68,10 +68,7 @@ export async function synthesizeWav(text: string): Promise<Uint8Array<ArrayBuffe
     },
     body: JSON.stringify({
       input: { text },
-      voice: {
-        languageCode: process.env.GOOGLE_TTS_LANGUAGE || "en-IN",
-        ...(process.env.GOOGLE_TTS_VOICE ? { name: process.env.GOOGLE_TTS_VOICE } : {}),
-      },
+      voice: voiceFor(text),
       audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: SAMPLE_RATE },
     }),
   });
@@ -138,7 +135,7 @@ export const markAudioReady = internalMutation({
   handler: async (ctx, args) => {
     const command = await ctx.db.get(args.id);
     if (command?.keep) {
-      const url = await ctx.storage.getUrl(await keepClip(ctx, command.teddy, command.payload, voiceKey(), args.storageId));
+      const url = await ctx.storage.getUrl(await keepClip(ctx, command.teddy, command.payload, voiceKey(command.payload), args.storageId));
       if (command.status === "generating") await ctx.db.patch(args.id, url ? { status: "pending", audio_url: url } : { status: "failed", error: "Stored WAV has no URL" });
       return;
     }

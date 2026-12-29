@@ -34,13 +34,21 @@
   padding: 0;
 }
 
+/* Malayalam words are long: rather split one than let it run over its neighbour */
+:lang(ml) {
+  overflow-wrap: break-word;
+}
+
 body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-inter), var(--font-malayalam), system-ui, -apple-system, sans-serif;
+  font-stretch: 88%; /* only the Malayalam letters have widths */
   background-color: #fff; /* some phones colour their bars with this; body::before covers the page itself */
   color: var(--text-main);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
+
+button, input, textarea, select { font-family: inherit; font-stretch: inherit; }
 
 /* The glass look. The colours behind stay still while the page scrolls; a fixed layer, because
    iPhones ignore background-attachment: fixed. */

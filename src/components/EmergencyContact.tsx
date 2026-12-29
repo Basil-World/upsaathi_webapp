@@ -5,6 +5,7 @@ import { Phone } from "lucide-react";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { saveEmergencyContact } from "@/utils/emergencyContact";
 import { buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
+import { t } from "@/i18n";
 
 /** Who the alarm's Call button calls. Saved on this phone only. */
 export function EmergencyContact() {
@@ -18,14 +19,14 @@ export function EmergencyContact() {
       <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
         <Phone size={22} color={colors.primary} style={{ flexShrink: 0 }} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 600 }}>Emergency contact</div>
+          <div style={{ fontWeight: 600 }}>{t("Emergency contact")}</div>
           <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {hasContact ? [saved.name, saved.phone].filter(Boolean).join(" · ") : "Not set yet"}
+            {hasContact ? [saved.name, saved.phone].filter(Boolean).join(" · ") : t("Not set yet")}
           </div>
         </div>
         {!editing && (
           <button onClick={() => { setDraft(saved); setEditing(true); }} style={buttonStyle(hasContact ? "secondary" : "primary", { small: true })}>
-            {hasContact ? "Edit" : "Add"}
+            {hasContact ? t("Edit") : t("Add")}
           </button>
         )}
       </div>
@@ -38,11 +39,11 @@ export function EmergencyContact() {
           }}
           style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "12px" }}
         >
-          <input style={inputStyle} placeholder="Name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          <input style={inputStyle} placeholder="Phone" type="tel" value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} required />
+          <input style={inputStyle} placeholder={t("Name")} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          <input style={inputStyle} placeholder={t("Phone")} type="tel" value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} required />
           <div style={{ display: "flex", gap: "8px" }}>
-            <button type="button" onClick={() => setEditing(false)} style={{ ...buttonStyle("secondary", { small: true }), flex: 1 }}>Cancel</button>
-            <button type="submit" disabled={!draft.phone.trim()} style={{ ...buttonStyle("primary", { small: true }), flex: 1, opacity: draft.phone.trim() ? 1 : 0.5 }}>Save</button>
+            <button type="button" onClick={() => setEditing(false)} style={{ ...buttonStyle("secondary", { small: true }), flex: 1 }}>{t("Cancel")}</button>
+            <button type="submit" disabled={!draft.phone.trim()} style={{ ...buttonStyle("primary", { small: true }), flex: 1, opacity: draft.phone.trim() ? 1 : 0.5 }}>{t("Save")}</button>
           </div>
         </form>
       )}

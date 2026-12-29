@@ -5,12 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { reminderText } from "../../convex/language";
 import { Check, X } from "lucide-react";
 import { AlertIcon, alertLook } from "@/components/AlertIcon";
 import { MedicineAnswer } from "@/components/Medicine";
 import { buttonStyle } from "@/components/ui";
-import { alertRoute, alertTitle, formatAgo, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
+import { alertRoute, alertTitle, formatAgo, isActiveAlert, lastSeenAt, reminderMessage, useNow } from "@/utils/alertDisplay";
 import { announceOnce, isClosed, readClosedAt, saveClosedAt } from "@/utils/alertMemory";
+import { t, type Key } from "@/i18n";
 
 export default function GlobalAlertIsland() {
   const pathname = usePathname();
@@ -30,14 +32,9 @@ export default function GlobalAlertIsland() {
   // Speak once per new alert (a cry episode keeps the same id while it repeats)
   useEffect(() => {
     if (!activeAlert) return;
-    announceOnce(
-      activeAlert._id,
-      activeAlert.type === "fall_detection"
-        ? "Fall detected. Fall detected."
-        : activeAlert.type === "reminder"
-          ? activeAlert.message
-          : "Cry detected. Cry detected.",
-    );
+    const words: Key | null = activeAlert.type === "fall_detection" ? "Fall detected. Fall detected." : activeAlert.type === "reminder" ? null : "Cry detected. Cry detected.";
+    if (words) announceOnce(activeAlert._id, t(words), words);
+    else announceOnce(activeAlert._id, reminderMessage(activeAlert), activeAlert.said && reminderText(activeAlert.said, "en"));
   }, [activeAlert]);
 
   // Home and Notifications show cries and falls themselves, at the top of the page
@@ -59,7 +56,7 @@ export default function GlobalAlertIsland() {
       saveClosedAt(next);
     }
   };
-  const times = type === "cry_detection" && (activeAlert.count ?? 1) > 1 ? ` · heard ${activeAlert.count} times` : "";
+  const times = type === "cry_detection" && (activeAlert.count ?? 1) > 1 ? ` · ${t("heard {count} times", { count: activeAlert.count ?? 1 })}` : "";
 
   return (
     <div style={{ position: "fixed", top: "calc(12px + env(safe-area-inset-top))", left: 0, right: 0, zIndex: 99999, display: "flex", justifyContent: "center", padding: "0 12px", pointerEvents: "none" }}>
@@ -67,16 +64,16 @@ export default function GlobalAlertIsland() {
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
           <AlertIcon type={medicine === undefined ? type : "medicine"} live />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: "1.1rem", fontWeight: 800, color: look.color }}>{medicine === undefined ? alertTitle(type) : "Medicine time"}</div>
-            <div style={{ fontSize: "0.9rem", overflowWrap: "anywhere" }}>{reminder ? activeAlert.message : `${formatAgo(lastSeenAt(activeAlert), now)}${times}`}</div>
+            <div style={{ fontSize: "1.1rem", fontWeight: 800, color: look.color }}>{medicine === undefined ? alertTitle(type) : t("Medicine time")}</div>
+            <div style={{ fontSize: "0.9rem", overflowWrap: "anywhere" }}>{reminder ? reminderMessage(activeAlert) : `${formatAgo(lastSeenAt(activeAlert), now)}${times}`}</div>
           </div>
-          {(!reminder || medicine !== undefined) && <button type="button" onClick={close} aria-label="Close" style={{ width: "44px", height: "44px", marginRight: "-6px", display: "grid", placeItems: "center", background: "none", border: "none", color: "#475569", cursor: "pointer", flexShrink: 0 }}><X size={20} /></button>}
+          {(!reminder || medicine !== undefined) && <button type="button" onClick={close} aria-label={t("Close")} style={{ width: "44px", height: "44px", marginRight: "-6px", display: "grid", placeItems: "center", background: "none", border: "none", color: "#475569", cursor: "pointer", flexShrink: 0 }}><X size={20} /></button>}
         </div>
         {medicine !== undefined ? (
           <div style={{ marginTop: "12px" }}><MedicineAnswer key={activeAlert._id} id={activeAlert._id} name={medicine} /></div>
         ) : <div style={{ display: "flex", gap: "10px", marginTop: "12px" }}>
-          {reminder && <button type="button" onClick={close} style={{ ...buttonStyle("success", { small: true }), flex: 1 }}><Check size={18} /> Done</button>}
-          <Link href={alertRoute(type)} style={{ ...buttonStyle(reminder ? "secondary" : "danger", { small: true }), flex: 1, textDecoration: "none", ...(reminder ? {} : { backgroundColor: look.color }) }}>{reminder ? "See reminders" : "Check now"}</Link>
+          {reminder && <button type="button" onClick={close} style={{ ...buttonStyle("success", { small: true }), flex: 1 }}><Check size={18} />{" "}{t("Done")}</button>}
+          <Link href={alertRoute(type)} style={{ ...buttonStyle(reminder ? "secondary" : "danger", { small: true }), flex: 1, textDecoration: "none", ...(reminder ? {} : { backgroundColor: look.color }) }}>{reminder ? t("See reminders") : t("Check now")}</Link>
         </div>}
       </div>
     </div>

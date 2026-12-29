@@ -13,13 +13,13 @@ self.addEventListener("push", (event) => {
   event.waitUntil(show(data));
 });
 
-async function show({ title = "Upsaathi", body = "", url = "/", tag, timestamp = Date.now() }) {
+async function show({ title = "Upsaathi", body = "", url = "/", tag, timestamp = Date.now(), language }) {
   if (APP_ALERTS.includes(tag) && !MUST_ALWAYS_SHOW) {
     // The open app already shows and speaks the alert, so don't alert twice
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     if (windows.some((w) => w.visibilityState === "visible" && w.focused)) return;
   }
-  const time = new Date(timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = new Date(timestamp).toLocaleTimeString(language === "ml" ? "ml-IN" : [], { hour: "numeric", minute: "2-digit" });
   await self.registration.showNotification(title, {
     body: tag === "test" ? body : `${time}. ${body}`,
     icon: "/icons/icon-192.png",
@@ -28,6 +28,7 @@ async function show({ title = "Upsaathi", body = "", url = "/", tag, timestamp =
     requireInteraction: APP_ALERTS.includes(tag), // stays until someone reacts, where supported
     vibrate: [300, 100, 300, 100, 300],
     timestamp,
+    lang: language,
     data: { url },
   });
 }

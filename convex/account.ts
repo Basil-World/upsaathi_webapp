@@ -218,6 +218,7 @@ export const wipe = internalMutation({
     await each(await ctx.db.query("device_heartbeats").withIndex("by_teddy_and_deviceId", (q) => q.eq("teddy", scope)).take(BATCH));
     await each(await ctx.db.query("teddy_online_hours").withIndex("by_teddy_and_deviceId_and_hour", (q) => q.eq("teddy", scope)).take(BATCH * 4));
     await each(await ctx.db.query("child_profile").withIndex("by_teddy", (q) => q.eq("teddy", scope)).take(BATCH));
+    await each(await ctx.db.query("teddy_settings").withIndex("by_teddy", (q) => q.eq("teddy", scope)).take(BATCH));
     await each(await ctx.db.query("play_records").withIndex("by_teddy", (q) => q.eq("teddy", scope)).take(BATCH * 4));
     await each(await ctx.db.query("device_locations").withIndex("by_teddy_and_deviceId", (q) => q.eq("teddy", scope)).take(BATCH));
     await each(await ctx.db.query("push_subscriptions").withIndex("by_teddy", (q) => q.eq("teddy", scope)).take(BATCH));
@@ -236,4 +237,4 @@ export const wipe = internalMutation({
 
 type TableOf =
   | "alerts" | "reminders" | "hardware_commands" | "sign_captures" | "sign_classes" | "family_audio" | "device_heartbeats"
-  | "teddy_online_hours" | "child_profile" | "play_records" | "device_audio" | "device_locations" | "push_subscriptions";
+  | "teddy_online_hours" | "child_profile" | "teddy_settings" | "play_records" | "device_audio" | "device_locations" | "push_subscriptions";

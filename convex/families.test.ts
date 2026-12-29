@@ -128,6 +128,7 @@ describe("strangers", () => {
   const CALLS: Record<string, object> = {
     "account:family": {}, "account:createInvite": {}, "account:removeMember": { id }, "account:deleteEverything": {},
     "alerts:getAlerts": {}, "alerts:getCryHistory": {}, "alerts:getFallHistory": {}, "alerts:resolveAlert": { id }, "alerts:setOutcome": { id, outcome: "tired" }, "alerts:resolveAllOfType": { type: "cry_detection" },
+    "teddyLanguage:get": {}, "teddyLanguage:set": { language: "ml" },
     "childProfile:get": {}, "childProfile:save": { name: "A" },
     "health:getSystemStatus": {}, "health:sendTestSound": {}, "health:getCommand": { id }, "health:cancelPendingTestCommands": {}, "health:testSensorEndpoint": { kind: "cry" },
     "location:getLatest": {}, "play:record": { game: "move", item: "bunny", result: "done" }, "play:recent": { since: 0 },
@@ -282,6 +283,7 @@ describe("deleting", () => {
       await post(t, "/api/location", { lat: 11, lng: 75 }, key);
       await t.fetch("/api/hardware-sync", { headers: { "x-teddy-key": key } });
       await who.mutation(api.childProfile.save, { name: "Kid" });
+      await who.mutation(api.teddyLanguage.set, { language: "ml" });
       await who.mutation(api.play.record, { game: "move", item: "bunny", result: "done" });
       const reminderId = await who.mutation(api.reminders.addReminder, REMINDER);
       await who.mutation(api.signs.importStarterSigns, {});
@@ -307,7 +309,7 @@ describe("deleting", () => {
     expect(await join(await person(t, "Early"), one.stickerCode)).toEqual({ ok: false, reason: "busy" });
     await t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(1000));
 
-    const TABLES = ["alerts", "reminders", "hardware_commands", "sign_captures", "sign_classes", "family_audio", "device_heartbeats", "teddy_online_hours", "child_profile", "play_records", "device_locations", "push_subscriptions"] as const;
+    const TABLES = ["alerts", "reminders", "hardware_commands", "sign_captures", "sign_classes", "family_audio", "device_heartbeats", "teddy_online_hours", "child_profile", "teddy_settings", "play_records", "device_locations", "push_subscriptions"] as const;
     const left = await t.run(async (ctx) => {
       const out: Record<string, number[]> = {};
       for (const table of TABLES) {

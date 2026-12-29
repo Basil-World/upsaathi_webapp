@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { AlertTriangle, Camera, Hand, MapPin, Radio, Volume2 } from "lucide-react";
-import { SPEAKER_TEST } from "../../../../convex/phrases";
+import { SPEAKER_TEST } from "../../../../convex/language";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { formatAgo, formatWhen, useNow } from "@/utils/alertDisplay";
@@ -11,6 +11,7 @@ import { locationStatus } from "@/utils/locationDisplay";
 import { TEDDY_ONLINE_MS, findTeddy } from "@/utils/teddyStatus";
 import { TopIcons } from "@/components/TopIcons";
 import { Contained, PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
+import { t, translate } from "@/i18n";
 
 const ONLINE_MS = 30_000; // camera, which checks in every ~1 s
 
@@ -42,12 +43,12 @@ function Row(props: {
           <div style={{ fontWeight: 600, color: "var(--text-main)" }}>{props.name}</div>
           <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.82rem", color: "var(--text-secondary)" }}>
             <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: DOT[props.state], flexShrink: 0 }} />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{props.status}</span>
+            <span style={{ minWidth: 0 }}>{props.status}</span>
           </div>
         </div>
         {props.onTest && (
           <button onClick={props.onTest} disabled={props.testing} style={{ ...buttonStyle("secondary", { small: true }), opacity: props.testing ? 0.6 : 1 }}>
-            {props.testing ? "…" : "Test"}
+            {props.testing ? "…" : t("Test")}
           </button>
         )}
       </div>
@@ -63,7 +64,7 @@ function Row(props: {
 
 function GpsRow({ now }: { now: number }) {
   const gps = locationStatus(useQuery(api.location.getLatest), now);
-  return <Row icon={<MapPin size={22} />} name="GPS" state={gps.state} status={gps.text} />;
+  return <Row icon={<MapPin size={22} />} name={t("GPS")} state={gps.state} status={gps.text} />;
 }
 
 export default function DevicesPage() {
@@ -95,12 +96,12 @@ export default function DevicesPage() {
   const isOnline = (d: { lastSeen: number }) => now - d.lastSeen < (d === speaker ? TEDDY_ONLINE_MS : ONLINE_MS);
   const deviceState = (d?: { lastSeen: number }): State => (!d ? "idle" : isOnline(d) ? "ok" : "fail");
   const deviceStatus = (d?: { lastSeen: number }) =>
-    !d ? "Never connected" : isOnline(d) ? "Online" : `Offline · seen ${formatAgo(d.lastSeen, now)}`;
+    !d ? t("Never connected") : isOnline(d) ? t("Online") : t("Offline · seen {ago}", { ago: formatAgo(d.lastSeen, now) });
   // The cry and fall sensors are on the same teddy board as the speaker (teddy-esp32),
   // so they're only working while that board is checking in.
   const teddyState = deviceState(speaker);
   const sensorStatus = (last: string) =>
-    teddyState === "ok" ? last : `${!speaker ? "Teddy never connected" : "Teddy offline"} · ${last.charAt(0).toLowerCase()}${last.slice(1)}`;
+    teddyState === "ok" ? last : `${t(!speaker ? "Teddy never connected" : "Teddy offline")} · ${last.charAt(0).toLowerCase()}${last.slice(1)}`;
 
   // ── tests
   const run = async (key: string, fn: () => Promise<Result>) => {
@@ -109,7 +110,7 @@ export default function DevicesPage() {
     try {
       setResult(key, await fn());
     } catch (e) {
-      setResult(key, { text: errorText(e), ok: false });
+      setResult(key, { text: translate(errorText(e)), ok: false });
     } finally {
       setBusy(null);
     }
@@ -118,53 +119,56 @@ export default function DevicesPage() {
   const speakerResult: Result = !speakerCmd
     ? results.speaker ?? null
     : command === undefined
-      ? { text: "Sending…" }
+      ? { text: t("Sending…") }
       : command === null
-        ? { text: "The test message was cancelled before the teddy played it", ok: false }
+        ? { text: t("The test message was cancelled before the teddy played it"), ok: false }
           : command.status === "failed"
-          ? { text: "Couldn't make the speech", ok: false }
+          ? { text: t("Couldn't make the speech"), ok: false }
           : command.status === "expired"
-            ? { text: "The teddy didn't pick it up within 15 minutes. Is it on and connected to Wi-Fi?", ok: false }
+            ? { text: t("The teddy didn't pick it up within 15 minutes. Is it on and connected to Wi-Fi?"), ok: false }
             : command.ackedAt
-              ? { text: "✓ Played. Did you hear it?", ok: true }
+              ? { text: t("✓ Played. Did you hear it?"), ok: true }
               : command.sentAt
-                ? { text: "✓ Teddy is playing it", ok: true }
+                ? { text: t("✓ Teddy is playing it"), ok: true }
                 : deviceState(speaker) === "ok"
-                  ? { text: "Waiting for the teddy…" }
-                  : { text: "Teddy is offline. It will play when it reconnects (gives up after 15 min)." };
+                  ? { text: t("Waiting for the teddy…") }
+                  : { text: t("Teddy is offline. It will play when it reconnects (gives up after 15 min).") };
 
   // Busy until the teddy takes the message or the server gives up on it, so tests don't pile up
   const speakerWaiting =
     busy === "speaker" ||
     (speakerCmd !== null && (command === undefined || (command !== null && !command.sentAt && command.status !== "failed" && command.status !== "expired")));
 
+  const takingPhotos = cameraTest !== undefined && ["triggering", "waiting_photos", "collecting"].includes(cameraTest.status);
   const cameraResult: Result = !cameraTest
     ? results.camera ?? null
-    : ["triggering", "waiting_photos", "collecting"].includes(cameraTest.status)
-      ? { text: `Taking photos… ${cameraTest.frames.length}/${cameraTest.requestedFrames}` }
+    : takingPhotos
+      ? { text: t("Taking photos… {taken}/{all}", { taken: cameraTest.frames.length, all: cameraTest.requestedFrames }) }
       : cameraTest.frames.length > 0
-        ? { text: `✓ ${cameraTest.frames.length} photos received`, ok: true }
-        : { text: "No photos arrived", ok: false };
+        ? { text: t("✓ {n} photos received", { n: cameraTest.frames.length }), ok: true }
+        : { text: t("No photos arrived"), ok: false };
 
   const sensorTest = (kind: "cry" | "fall") =>
     run(kind, async () => {
       const r = await testSensorEndpoint({ kind });
-      return { text: r.ok ? "✓ The alert service works. This doesn't test the teddy's own sensor." : r.detail, ok: r.ok };
+      return { text: r.ok ? t("✓ The alert service works. This doesn't test the teddy's own sensor.") : r.detail, ok: r.ok };
     });
 
   // "Set up" only means the address and token are saved in Convex. It shows green
   // only after a Test reaches the service.
   const serviceTested = results.service?.ok;
   const serviceState: State = !pipeline?.signServiceConfigured ? "idle" : serviceTested === true ? "ok" : serviceTested === false ? "fail" : "idle";
-  const serviceStatus = !pipeline
-    ? "Checking…"
-    : !pipeline.signServiceConfigured
-      ? "Not set up"
-      : serviceTested === true
-        ? "Online"
-        : serviceTested === false
-          ? "Not responding"
-          : "Set up · tap Test to check it";
+  const serviceStatus = t(
+    !pipeline
+      ? "Checking…"
+      : !pipeline.signServiceConfigured
+        ? "Not set up"
+        : serviceTested === true
+          ? "Online"
+          : serviceTested === false
+            ? "Not responding"
+            : "Set up · tap Test to check it",
+  );
   const problems =
     [deviceState(speaker), deviceState(camera)].filter((s) => s !== "ok").length +
     (pipeline && (!pipeline.signServiceConfigured || serviceTested === false) ? 1 : 0);
@@ -172,23 +176,23 @@ export default function DevicesPage() {
 
   return (
     <Screen>
-      <PageHeader title="Devices" tab right={<TopIcons />} />
+      <PageHeader title={t("Devices")} tab right={<TopIcons />} />
 
       <div style={{ ...cardStyle, padding: "4px 16px" }}>
         <div style={{ padding: "12px 0", fontWeight: 700, color: loading ? colors.muted : problems === 0 ? colors.success : "#9A4006" }}>
-          {loading ? "Checking…" : problems === 0 ? "All connected" : `${problems} need${problems === 1 ? "s" : ""} attention`}
+          {loading ? t("Checking…") : problems === 0 ? t("All connected") : problems === 1 ? t("1 needs attention") : t("{problems} need attention", { problems })}
         </div>
 
         {(teddyState === "fail" || (teddyState === "idle" && !loading)) && (
           <ol style={{ margin: "0 0 12px", padding: "12px 14px 12px 32px", borderRadius: "14px", backgroundColor: colors.warningSoft, color: "#78350F", fontSize: "0.9rem" }}>
-            <li>Check that the teddy is switched on and charged.</li>
-            <li>Check that your home Wi-Fi works.</li>
-            <li>Move the teddy closer to the router and wait a minute.</li>
+            <li>{t("Check that the teddy is switched on and charged.")}</li>
+            <li>{t("Check that your home Wi-Fi works.")}</li>
+            <li>{t("Move the teddy closer to the router and wait a minute.")}</li>
           </ol>
         )}
         <Row
           icon={<Volume2 size={22} />}
-          name="Speaker"
+          name={t("Speaker")}
           state={deviceState(speaker)}
           status={deviceStatus(speaker)}
           testing={speakerWaiting}
@@ -204,10 +208,10 @@ export default function DevicesPage() {
 
         <Row
           icon={<Camera size={22} />}
-          name="Camera"
+          name={t("Camera")}
           state={deviceState(camera)}
           status={deviceStatus(camera)}
-          testing={cameraResult?.text.startsWith("Taking photos")}
+          testing={takingPhotos}
           onTest={() => {
             setCameraTestId(null);
             void run("camera", async () => {
@@ -221,7 +225,7 @@ export default function DevicesPage() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "6px", marginTop: "8px", marginLeft: "34px" }}>
               {cameraTest.frameUrls.map((u, i) =>
                 // eslint-disable-next-line @next/next/no-img-element
-                u ? <img key={i} src={u} alt={`Test photo ${i + 1}`} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", borderRadius: "8px" }} /> : null,
+                u ? <img key={i} src={u} alt={t("Test photo {n}", { n: i + 1 })} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", borderRadius: "8px" }} /> : null,
               )}
             </div>
           )}
@@ -229,9 +233,9 @@ export default function DevicesPage() {
 
         <Row
           icon={<Radio size={22} />}
-          name="Cry sensor"
+          name={t("Cry sensor")}
           state={teddyState}
-          status={sensorStatus(cryHistory?.[0] ? `Last cry ${formatWhen(cryHistory[0].timestamp, now)}` : "No cries yet")}
+          status={sensorStatus(cryHistory?.[0] ? t("Last cry {when}", { when: formatWhen(cryHistory[0].timestamp, now) }) : t("No cries yet"))}
           testing={busy === "cry"}
           onTest={() => void sensorTest("cry")}
           result={results.cry ?? null}
@@ -239,29 +243,29 @@ export default function DevicesPage() {
 
         <Row
           icon={<AlertTriangle size={22} />}
-          name="Fall sensor"
+          name={t("Fall sensor")}
           state={teddyState}
-          status={sensorStatus(fallHistory?.[0] ? `Last fall ${formatWhen(fallHistory[0].timestamp, now)}` : "No falls yet")}
+          status={sensorStatus(fallHistory?.[0] ? t("Last fall {when}", { when: formatWhen(fallHistory[0].timestamp, now) }) : t("No falls yet"))}
           testing={busy === "fall"}
           onTest={() => void sensorTest("fall")}
           result={results.fall ?? null}
         />
 
-        <Contained fallback={<Row icon={<MapPin size={22} />} name="GPS" state="idle" status="Not available right now" />}>
+        <Contained fallback={<Row icon={<MapPin size={22} />} name={t("GPS")} state="idle" status={t("Not available right now")} />}>
           <GpsRow now={now} />
         </Contained>
 
         <Row
           icon={<Hand size={22} />}
-          name="Sign service"
+          name={t("Sign service")}
           state={serviceState}
           status={serviceStatus}
           testing={busy === "service"}
           onTest={() =>
             void run("service", async () => {
-              if (!pipeline?.signServiceConfigured) return { text: "Not set up yet", ok: false };
+              if (!pipeline?.signServiceConfigured) return { text: t("Not set up yet"), ok: false };
               const r = await checkSignService({});
-              return { text: r.ok ? `✓ ${r.detail}` : r.detail, ok: r.ok };
+              return { text: r.ok ? `✓ ${translate(r.detail)}` : r.detail, ok: r.ok };
             })
           }
           result={results.service ?? null}

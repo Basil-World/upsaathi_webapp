@@ -1,6 +1,7 @@
 import { internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v, type Infer } from "convex/values";
+import { vLanguage } from "./language";
 import { currentUser, requireScope, vScope, type Scope } from "./access";
 
 // Phone notifications (Web Push) for cries, falls, missed reminders and an offline teddy, delivered with the app closed.
@@ -41,7 +42,7 @@ export const isSubscribed = query({
 });
 
 export const subscribe = mutation({
-  args: { endpoint: v.string(), p256dh: v.string(), auth: v.string() },
+  args: { endpoint: v.string(), p256dh: v.string(), auth: v.string(), language: v.optional(vLanguage) },
   handler: async (ctx, args) => {
     const scope = await requireScope(ctx);
     const user = (await currentUser(ctx))?._id;
@@ -54,8 +55,8 @@ export const subscribe = mutation({
       .first();
     if (existing) {
       // Also when someone else signs in on this phone: its alerts follow the family it belongs to now
-      const now = { p256dh: args.p256dh, auth: args.auth, teddy: scope, user };
-      if (existing.p256dh !== now.p256dh || existing.auth !== now.auth || existing.teddy !== scope || existing.user !== user) await ctx.db.patch(existing._id, now);
+      const now = { p256dh: args.p256dh, auth: args.auth, teddy: scope, user, language: args.language };
+      if (existing.p256dh !== now.p256dh || existing.auth !== now.auth || existing.teddy !== scope || existing.user !== user || existing.language !== args.language) await ctx.db.patch(existing._id, now);
       return;
     }
     if ((await ctx.db.query("push_subscriptions").withIndex("by_teddy", (q) => q.eq("teddy", scope)).take(MAX_PHONES)).length >= MAX_PHONES) {

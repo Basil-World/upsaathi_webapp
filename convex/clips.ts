@@ -1,15 +1,26 @@
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { Scope } from "./access";
+import { isMalayalam } from "./language";
 import { isCommon } from "./phrases";
 
 // Speech that is kept and used again. Common phrases are shared by every family (device_audio);
 // what a family wrote itself stays with that family (family_audio).
 
-/** The language and voice a clip is made with. A new voice means new clips. */
-export const voiceKey = () => `${process.env.GOOGLE_TTS_LANGUAGE || "en-IN"}|${process.env.GOOGLE_TTS_VOICE || ""}`;
+/** The language and voice for a text. Malayalam gets a Malayalam voice, all else the one that is set up. */
+export function voiceFor(text: string): { languageCode: string; name?: string } {
+  const languageCode = process.env.GOOGLE_TTS_LANGUAGE || "en-IN";
+  if (isMalayalam(text) && !languageCode.startsWith("ml")) return { languageCode: "ml-IN" };
+  return { languageCode, ...(process.env.GOOGLE_TTS_VOICE ? { name: process.env.GOOGLE_TTS_VOICE } : {}) };
+}
 
-export async function findClip(ctx: QueryCtx, scope: Scope, text: string, voice = voiceKey()) {
+/** What a clip was made with. A new voice means new clips. */
+export const voiceKey = (text: string) => {
+  const { languageCode, name = "" } = voiceFor(text);
+  return `${languageCode}|${name}`;
+};
+
+export async function findClip(ctx: QueryCtx, scope: Scope, text: string, voice = voiceKey(text)) {
   if (isCommon(text)) {
     return await ctx.db.query("device_audio").withIndex("by_text_and_voice", (q) => q.eq("text", text).eq("voice", voice)).first();
   }

@@ -3,7 +3,7 @@ import { queueSpeech } from "./speaker";
 import { upsertHeartbeat } from "./heartbeats";
 import { internal } from "./_generated/api";
 import { getOwn, requireScope, vScope } from "./access";
-import { SPEAKER_TEST } from "./phrases";
+import { SPEAKER_TEST, languageOf, localize } from "./language";
 import { TEDDY_DEVICE_ID } from "./teddyId";
 import { notifyPhones } from "./push";
 import { v } from "convex/values";
@@ -89,7 +89,7 @@ export const sendTestSound = mutation({
       throw new Error("Too many test sounds. Try again in a few minutes.");
     }
     return await queueSpeech(ctx, scope, {
-      text: args.payload?.trim() || SPEAKER_TEST,
+      text: localize(args.payload?.trim() || SPEAKER_TEST, await languageOf(ctx, scope)),
       test: true,
     });
   },

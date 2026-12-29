@@ -17,6 +17,7 @@ import { teddyStatus } from "@/utils/teddyStatus";
 import { OutcomeSheet } from "@/components/OutcomeSheet";
 import { NotificationsHint } from "@/components/PhoneNotifications";
 import { Contained, EmptyState, PageHeader, Screen, buttonStyle, cardStyle, listCardStyle, colors } from "@/components/ui";
+import { t, translate, type Key } from "@/i18n";
 
 type HistoryQuery = FunctionReference<"query", "public", Record<string, never>, Doc<"alerts">[]>;
 
@@ -30,7 +31,7 @@ export function DetectionMonitor(props: {
   idleText: string;
   alarmTitle: string;
   alarmText: string;
-  spokenAlarm: string;
+  spokenAlarm: Key;
   checkedLabel: string;
   eventLabel: string; // history row label, e.g. "Crying"
   icon: React.ComponentType<{ size?: number; color?: string; style?: React.CSSProperties }>;
@@ -57,7 +58,7 @@ export function DetectionMonitor(props: {
 
   // Announce each new episode once
   useEffect(() => {
-    if (active) announceOnce(active._id, props.spokenAlarm);
+    if (active) announceOnce(active._id, t(props.spokenAlarm), props.spokenAlarm);
   }, [active, props.spokenAlarm]);
 
   const handleChecked = async () => {
@@ -75,15 +76,15 @@ export function DetectionMonitor(props: {
   };
 
   const saveError = failed && (
-    <p role="alert" style={{ margin: 0, color: active ? "#FCA5A5" : colors.danger, fontSize: "0.9rem" }}>That didn&apos;t save. Check your connection and try again.</p>
+    <p role="alert" style={{ margin: 0, color: active ? "#FCA5A5" : colors.danger, fontSize: "0.9rem" }}>{t("That didn't save. Check your connection and try again.")}</p>
   );
   const contact = savedContact.phone ? savedContact : null;
-  const contactLabel = contact ? `Call ${contact.name || contact.phone}` : "Add an emergency contact";
+  const contactLabel = contact ? t("Call {name}", { name: contact.name || contact.phone }) : t("Add an emergency contact");
 
   if (active) {
     return (
       <div style={{ minHeight: "100dvh", backgroundColor: "#1b1b1b", color: "#e5e5e5", display: "flex", flexDirection: "column", padding: "20px 24px 110px" }}>
-        <Link href="/" aria-label="Back" style={{ color: "#888", display: "flex", width: "40px" }}><ChevronLeft size={28} /></Link>
+        <Link href="/" aria-label={t("Back")} style={{ color: "#888", display: "flex", width: "40px" }}><ChevronLeft size={28} /></Link>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "20px 0" }}>
           <div style={{ width: "170px", height: "170px", borderRadius: "50%", backgroundColor: "rgba(217,82,74,0.15)", boxShadow: "0 0 40px rgba(217,82,74,0.4)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: "28px", position: "relative" }}>
             <Icon size={76} color="#d9524a" style={{ animation: "pulse 1s infinite" }} />
@@ -92,17 +93,17 @@ export function DetectionMonitor(props: {
           <h1 style={{ margin: "0 0 8px", fontSize: "1.8rem", color: "#f8f8f8" }}>{props.alarmTitle}</h1>
           <p style={{ margin: "0 0 14px", color: "#9ca3af" }}>{props.alarmText}</p>
           <p style={{ margin: 0, fontSize: "0.85rem", color: "#9ca3af", lineHeight: 1.6 }}>
-            First at {formatWhen(active.timestamp, now)} · latest {formatAgo(lastSeenAt(active), now)}
+            {t("First at {when} · latest {ago}", { when: formatWhen(active.timestamp, now), ago: formatAgo(lastSeenAt(active), now) })}
             <br />
-            {(active.count ?? 1) > 1 ? `Detected ${active.count} times` : "Detected once"}
-            {active.confidence !== undefined && ` · ${Math.round(active.confidence * 100)}% confidence`}
+            {(active.count ?? 1) > 1 ? t("Detected {count} times", { count: active.count ?? 1 }) : t("Detected once")}
+            {active.confidence !== undefined && t(" · {n}% confidence", { n: Math.round(active.confidence * 100) })}
           </p>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           {saveError}
           {unchecked > 1 && <p style={{ margin: 0, textAlign: "center", fontSize: "0.9rem", color: "#d1d5db" }}>{clearsText(unchecked, type)}</p>}
           <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success", { full: true }), padding: "18px", opacity: resolving ? 0.6 : 1 }}>
-            <CheckCircle2 size={22} /> {resolving ? "Clearing…" : unchecked > 1 ? `${props.checkedLabel} (all ${unchecked})` : props.checkedLabel}
+            <CheckCircle2 size={22} /> {resolving ? t("Clearing…") : unchecked > 1 ? t("{checkedLabel} (all {unchecked})", { checkedLabel: props.checkedLabel, unchecked }) : props.checkedLabel}
           </button>
           <Link href={contact ? telHref(contact.phone) : "/profile#contact"} style={{ ...buttonStyle("danger", { full: true }), padding: "18px" }}>
             {contact ? <Phone size={22} /> : <UserPlus size={22} />} {contactLabel}
@@ -115,14 +116,14 @@ export function DetectionMonitor(props: {
 
   const rows = history ? (showAll ? history : history.slice(0, 5)) : [];
   const off = teddy.status === "offline" || teddy.status === "never";
-  const statusTitle = off ? "Not monitoring" : teddy.status === "checking" ? "Checking the teddy…" : "Monitoring the teddy";
+  const statusTitle = t(off ? "Not monitoring" : teddy.status === "checking" ? "Checking the teddy…" : "Monitoring the teddy");
   const statusText =
     teddy.status === "never"
-      ? "The teddy has never connected. Turn it on and check its Wi-Fi."
+      ? t("The teddy has never connected. Turn it on and check its Wi-Fi.")
       : teddy.status === "offline"
-        ? `The teddy is offline (last seen ${formatAgo(teddy.lastSeen ?? now, now)}). You won't get alerts until it reconnects.`
+        ? t("The teddy is offline (last seen {ago}). You won't get alerts until it reconnects.", { ago: formatAgo(teddy.lastSeen ?? now, now) })
         : teddy.status === "checking"
-          ? "Looking for the teddy's connection."
+          ? t("Looking for the teddy's connection.")
           : props.idleText;
   return (
     <Screen>
@@ -141,19 +142,19 @@ export function DetectionMonitor(props: {
       {/* An alarm ends after 10 minutes; anything nobody checked can still be cleared here */}
       {unchecked > 0 && (
         <div style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "10px" }}>
-          <div style={{ fontWeight: 700, color: "var(--text-main)" }}>{unchecked} not checked yet</div>
+          <div style={{ fontWeight: 700, color: "var(--text-main)" }}>{t("{unchecked} not checked yet", { unchecked })}</div>
           {saveError}
           {confirming ? (
             <>
-              <p role="status" style={{ margin: 0, fontSize: "0.9rem" }}>Mark {unchecked === 1 ? "it" : `all ${unchecked}`} as checked? You can still say what happened below.</p>
+              <p role="status" style={{ margin: 0, fontSize: "0.9rem" }}>{unchecked === 1 ? t("Mark it as checked? You can still say what happened below.") : t("Mark all {unchecked} as checked? You can still say what happened below.", { unchecked })}</p>
               <div style={{ display: "flex", gap: "10px" }}>
-                <button onClick={() => setConfirming(false)} disabled={resolving} style={{ ...buttonStyle("secondary"), flex: 1 }}>Not yet</button>
-                <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success"), flex: 1 }}>{resolving ? "Saving…" : "Yes, checked"}</button>
+                <button onClick={() => setConfirming(false)} disabled={resolving} style={{ ...buttonStyle("secondary"), flex: 1 }}>{t("Not yet")}</button>
+                <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success"), flex: 1 }}>{resolving ? t("Saving…") : t("Yes, checked")}</button>
               </div>
             </>
           ) : (
             <button onClick={() => setConfirming(true)} style={buttonStyle("success", { full: true })}>
-              <CheckCircle2 size={20} /> {unchecked > 1 ? `${props.checkedLabel} (all ${unchecked})` : props.checkedLabel}
+              <CheckCircle2 size={20} /> {unchecked > 1 ? t("{checkedLabel} (all {unchecked})", { checkedLabel: props.checkedLabel, unchecked }) : props.checkedLabel}
             </button>
           )}
         </div>
@@ -162,15 +163,15 @@ export function DetectionMonitor(props: {
       <Contained fallback={null}><NotificationsHint /></Contained>
       {!contact && !demo && (
         <Link href="/profile#contact" style={{ ...cardStyle, display: "flex", alignItems: "center", gap: "12px", textDecoration: "none", backgroundColor: colors.warningSoft, color: "#92400E", fontSize: "0.9rem" }}>
-          <UserPlus size={20} style={{ flexShrink: 0 }} /> Add an emergency contact so you can call them from an alert.
+          <UserPlus size={20} style={{ flexShrink: 0 }} />{" "}{t("Add an emergency contact so you can call them from an alert.")}
         </Link>
       )}
 
-      <h2 style={{ margin: "8px 0 0", fontSize: "1.05rem", color: "var(--text-main)" }}>Recent detections</h2>
+      <h2 style={{ margin: "8px 0 0", fontSize: "1.05rem", color: "var(--text-main)" }}>{t("Recent detections")}</h2>
       {history === undefined ? (
-        <EmptyState>Loading…</EmptyState>
+        <EmptyState>{t("Loading…")}</EmptyState>
       ) : history.length === 0 ? (
-        <EmptyState>Nothing detected yet.</EmptyState>
+        <EmptyState>{t("Nothing detected yet.")}</EmptyState>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           {rows.map((a) => (
@@ -179,14 +180,14 @@ export function DetectionMonitor(props: {
                 <Icon size={18} color={a.resolved ? colors.muted : colors.danger} style={{ flexShrink: 0 }} />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: "0.9rem", fontWeight: 600, color: "var(--text-main)" }}>
-                    {props.eventLabel}{(a.count ?? 1) > 1 ? ` · ${a.count} times` : ""}
+                    {props.eventLabel}{(a.count ?? 1) > 1 ? t(" · {count} times", { count: a.count ?? 1 }) : ""}
                   </div>
                   <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-                    {outcomeOf(a.type, a.outcome)?.label ?? (a.resolved ? "Checked" : "Not checked yet")}
-                    {a.confidence !== undefined && ` · ${Math.round(a.confidence * 100)}% sure`}
+                    {translate(outcomeOf(a.type, a.outcome)?.label ?? (a.resolved ? "Checked" : "Not checked yet"))}
+                    {a.confidence !== undefined && t(" · {n}% sure", { n: Math.round(a.confidence * 100) })}
                   </div>
                   {a.note && <div style={{ fontSize: "0.82rem", overflowWrap: "anywhere" }}>{a.note}</div>}
-                  {!a.outcome && <div style={{ fontSize: "0.82rem", fontWeight: 600, color: colors.primary }}>Say what happened</div>}
+                  {!a.outcome && <div style={{ fontSize: "0.82rem", fontWeight: 600, color: colors.primary }}>{t("Say what happened")}</div>}
                 </div>
               </div>
               <span style={{ fontSize: "0.82rem", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{formatWhen(a.timestamp, now)}</span>
@@ -194,7 +195,7 @@ export function DetectionMonitor(props: {
           ))}
           {history.length > 5 && (
             <button onClick={() => setShowAll(!showAll)} style={buttonStyle("secondary", { full: true, small: true })}>
-              {showAll ? "Show less" : `Show all (${history.length})`}
+              {showAll ? t("Show less") : t("Show all ({count})", { count: history.length })}
             </button>
           )}
         </div>

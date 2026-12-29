@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { fonts } from "../fonts";
 import "../globals.css";
 import Navigation from "@/components/Navigation";
 import ConvexClientProvider from "@/components/ConvexClientProvider";
@@ -9,8 +9,6 @@ import GlobalAlertIsland from "@/components/GlobalAlertIsland";
 import { AccountGate } from "@/components/AccountGate";
 import OfflineBar from "@/components/OfflineBar";
 import { Contained } from "@/components/ui";
-
-const inter = Inter({ subsets: ["latin"] });
 
 export const viewport: Viewport = {
   themeColor: "#FFFFFF", // the phone's own bars above and below the app
@@ -43,7 +41,7 @@ export default function RootLayout({
         {/* use-credentials: on Vercel's protected previews the manifest request must carry the login cookie */}
         <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
       </head>
-      <body className={inter.className}>
+      <body className={fonts}>
         <ConvexClientProvider>
           <Contained fallback={null}><SplashScreen /></Contained>
           <AccountGate>

@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { vLanguage } from "./language";
 
 export default defineSchema({
   journals: defineTable({
@@ -52,6 +53,7 @@ export default defineSchema({
     outcomeBy: v.optional(v.id("users")), // who answered
     note: v.optional(v.string()),
     medicine: v.optional(v.string()), // set on a medicine reminder: what to give
+    said: v.optional(v.object({ time: v.string(), title: v.string() })), // a reminder's parts, so each phone shows it in its own language
   })
     .index("by_teddy", ["teddy"])
     .index("by_teddy_and_resolved", ["teddy", "resolved"])
@@ -188,6 +190,8 @@ export default defineSchema({
     name: v.string(),
     age: v.optional(v.number()),
   }).index("by_teddy", ["teddy"]),
+  // One row per teddy whose family changed something (teddyLanguage.ts)
+  teddy_settings: defineTable({ teddy: v.optional(v.id("teddies")), language: vLanguage }).index("by_teddy", ["teddy"]),
   // Results of the games (play.ts). `item` is a move, "sound:word", or a story id.
   play_records: defineTable({
     teddy: v.optional(v.id("teddies")), // see access.ts
@@ -225,6 +229,7 @@ export default defineSchema({
     auth: v.string(),
     createdAt: v.number(),
     user: v.optional(v.id("users")), // whose phone it is
+    language: v.optional(vLanguage), // of the notifications; English when missing
   })
     .index("by_endpoint", ["endpoint"])
     .index("by_teddy", ["teddy"])

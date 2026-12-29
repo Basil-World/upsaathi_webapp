@@ -1,7 +1,7 @@
 import type { Doc } from "../../convex/_generated/dataModel";
 import { repeatWindowMs } from "../../convex/alertRules";
 import { lastSeenAt } from "./alertDisplay";
-import { giveWayToAlert } from "./voice";
+import { giveWayToAlert, sayAlert } from "./voice";
 
 // What this phone has already shown, so one cry or fall alerts once: remembered in
 // browser storage, so reopening the app doesn't bring a closed alert back.
@@ -39,11 +39,11 @@ export const isClosed = (alert: Doc<"alerts">, closedAt: ClosedAt) => {
 let spoken: string[] | null = null;
 
 /** Says an alert out loud the first time only, whichever screen shows it. */
-export function announceOnce(alertId: string, text: string) {
+export function announceOnce(alertId: string, text: string, english = text) {
   spoken ??= read<string[]>(SPOKEN_KEY, []);
   if (spoken.includes(alertId)) return;
   spoken = [...spoken, alertId].slice(-50);
   write(SPOKEN_KEY, spoken);
   giveWayToAlert(); // a story being read must not hold up "Fall detected"
-  if ("speechSynthesis" in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  sayAlert(text, english);
 }

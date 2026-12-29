@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ConvexProvider, useMutation, useQuery } from "convex/react";
 import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
@@ -8,9 +8,11 @@ import { api } from "../../convex/_generated/api";
 import { createDemoClient } from "@/demo/demoClient";
 import { DemoContext } from "@/demo/demoMode";
 import { useSignOut } from "@/hooks/useSignOut";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import OfflineBar from "@/components/OfflineBar";
 import { Page, Penguin } from "@/components/play/kit";
 import { Contained, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
+import { t, tx, useLanguage, type Key } from "@/i18n";
 
 // The demo lasts until its tab is closed, so links and reloads stay in it
 const DEMO_KEY = "upsaathi_demo";
@@ -37,7 +39,14 @@ const subscribeDemo = (l: () => void) => {
 };
 
 /** Shows the app only to people who belong to a family, once the backend asks for that. */
-export function AccountGate({ children }: { children: React.ReactNode }) {
+export function AccountGate({ children: app }: { children: React.ReactNode }) {
+  const language = useLanguage();
+  useEffect(() => {
+    document.documentElement.lang = language;
+    if ("speechSynthesis" in window) window.speechSynthesis.getVoices(); // starts loading them, for spoken alerts
+  }, [language]);
+  // Another language: the app starts again, so every sentence is written anew
+  const children = <Fragment key={language}>{app}</Fragment>;
   const demo = useSyncExternalStore(subscribeDemo, inDemo, () => false);
   if (demo) return <Demo>{children}</Demo>;
   // The backend refuses strangers itself. If it can't say who this is (e.g. it is older than
@@ -47,7 +56,7 @@ export function AccountGate({ children }: { children: React.ReactNode }) {
 
 function Gate({ children }: { children: React.ReactNode }) {
   const me = useQuery(api.account.me);
-  if (me === undefined) return <Outside><p role="status" style={{ textAlign: "center", marginTop: "40vh" }}>Connecting…</p></Outside>;
+  if (me === undefined) return <Outside><p role="status" style={{ textAlign: "center", marginTop: "40vh" }}>{t("Connecting…")}</p></Outside>;
   if (!me.loginRequired || me.role) return children;
   return <Outside>{me.user ? <EnterCode name={me.user.name} email={me.user.email} /> : <SignIn />}</Outside>;
 }
@@ -61,9 +70,9 @@ function Demo({ children }: { children: React.ReactNode }) {
   return (
     <DemoContext.Provider value={true}>
       <ConvexProvider client={client}>
-        <aside aria-label="Demo" style={{ position: "sticky", top: 0, zIndex: 950, display: "flex", alignItems: "center", gap: "10px", padding: "4px 8px 4px 18px", backgroundColor: "#FFE9A8", color: "#4A3500", fontSize: "0.9rem", fontWeight: 600 }}>
-          <span style={{ flex: 1 }}>Demo with made-up data</span>
-          <button type="button" onClick={() => setDemo(false)} style={{ minHeight: "44px", padding: "0 12px", background: "none", border: "none", font: "inherit", fontWeight: 800, color: "inherit", textDecoration: "underline", cursor: "pointer" }}>Leave demo</button>
+        <aside aria-label={t("Demo")} style={{ position: "sticky", top: 0, zIndex: 950, display: "flex", alignItems: "center", gap: "10px", padding: "4px 8px 4px 18px", backgroundColor: "#FFE9A8", color: "#4A3500", fontSize: "0.9rem", fontWeight: 600 }}>
+          <span style={{ flex: 1 }}>{t("Demo with made-up data")}</span>
+          <button type="button" onClick={() => setDemo(false)} style={{ minHeight: "44px", padding: "0 12px", background: "none", border: "none", font: "inherit", fontWeight: 800, color: "inherit", textDecoration: "underline", cursor: "pointer" }}>{t("Leave demo")}</button>
         </aside>
         {children}
       </ConvexProvider>
@@ -97,25 +106,26 @@ function SignIn() {
   const problem = state === "failed" ? "OTHER_ERROR" : state === "idle" ? flowError?.error : undefined;
   return (
     <>
-      <div style={{ textAlign: "center", marginTop: "4vh" }}><Penguin height={190} /></div>
-      <h1 style={{ textAlign: "center", fontSize: "1.9rem", fontWeight: 800 }}>Welcome to Upsaathi</h1>
-      <p style={{ textAlign: "center" }}>Your teddy tells you about crying, falls and reminders. Sign in to see your own child&apos;s teddy.</p>
+      <LanguageSwitch />
+      <div style={{ textAlign: "center", marginTop: "1vh" }}><Penguin height={190} /></div>
+      <h1 style={{ textAlign: "center", fontSize: "1.9rem", fontWeight: 800 }}>{t("Welcome to Upsaathi")}</h1>
+      <p style={{ textAlign: "center" }}>{t("Your teddy tells you about crying, falls and reminders. Sign in to see your own child's teddy.")}</p>
       <button type="button" onClick={() => void start()} disabled={state === "busy"} style={{ ...buttonStyle("secondary", { full: true }), backgroundColor: "#fff", color: "#1F1F1F", opacity: state === "busy" ? 0.6 : 1 }}>
-        <Google /> {state === "busy" ? "Opening Google…" : "Sign in with Google"}
+        <Google /> {state === "busy" ? t("Opening Google…") : t("Sign in with Google")}
       </button>
       {problem && (
         <p role="alert" style={{ textAlign: "center", color: colors.danger, fontWeight: 600 }}>
-          {problem === "ACCESS_DENIED" ? "Google didn't sign you in. Try again when you're ready." : "Signing in didn't work. Check your connection and try again."}
+          {problem === "ACCESS_DENIED" ? t("Google didn't sign you in. Try again when you're ready.") : t("Signing in didn't work. Check your connection and try again.")}
         </p>
       )}
-      <button type="button" onClick={() => setDemo(true)} style={buttonStyle("secondary", { full: true })}>Try the demo</button>
-      <p style={{ ...small, textAlign: "center" }}>The demo uses made-up data. No account or teddy needed.</p>
-      <p style={{ textAlign: "center" }}><Link href="/privacy" style={{ ...linkStyle, display: "inline-block", padding: "12px" }}>How we handle your data</Link></p>
+      <button type="button" onClick={() => setDemo(true)} style={buttonStyle("secondary", { full: true })}>{t("Try the demo")}</button>
+      <p style={{ ...small, textAlign: "center" }}>{t("The demo uses made-up data. No account or teddy needed.")}</p>
+      <p style={{ textAlign: "center" }}><Link href="/privacy" style={{ ...linkStyle, display: "inline-block", padding: "12px" }}>{t("How we handle your data")}</Link></p>
     </>
   );
 }
 
-const WHY_NOT = {
+const WHY_NOT: Record<string, Key> = {
   wrong: "That code doesn't work. Check the letters, or ask for a new invite code.",
   too_many: "Too many wrong codes. Try again in an hour.",
   taken: "This teddy already has a family. Ask its first parent for an invite code.",
@@ -136,35 +146,36 @@ function EnterCode({ name, email }: { name: string; email: string }) {
     setError(null);
     try {
       const result = await join({ code, agreed: true });
-      if (!result.ok) setError(WHY_NOT[result.reason]);
+      if (!result.ok) setError(t(WHY_NOT[result.reason]));
     } catch {
-      setError("That didn't work. Check your connection and try again.");
+      setError(t("That didn't work. Check your connection and try again."));
     }
     setBusy(false);
   };
   return (
     <>
-      <div style={{ textAlign: "center", marginTop: "2vh" }}><Penguin height={130} /></div>
-      <h1 style={{ textAlign: "center", fontSize: "1.6rem", fontWeight: 800, overflowWrap: "anywhere" }}>Hello, {name}!</h1>
+      <LanguageSwitch />
+      <div style={{ textAlign: "center" }}><Penguin height={130} /></div>
+      <h1 style={{ textAlign: "center", fontSize: "1.6rem", fontWeight: 800, overflowWrap: "anywhere" }}>{t("Hello, {name}!", { name })}</h1>
       <form onSubmit={(e) => { e.preventDefault(); if (ready) void submit(); }} style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: "14px" }}>
         <label style={{ fontWeight: 700 }}>
-          Enter your code
+          {t("Enter your code")}
           <input style={{ ...inputStyle, marginTop: "6px", fontSize: "1.2rem", letterSpacing: "0.06em", textTransform: "uppercase" }} value={code} maxLength={30} autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX" aria-describedby="code-help" onChange={(e) => setCode(e.target.value)} />
         </label>
-        <p id="code-help" style={small}>It is on the sticker on your teddy. If someone in your family already uses the teddy, ask them for an invite code.</p>
+        <p id="code-help" style={small}>{t("It is on the sticker on your teddy. If someone in your family already uses the teddy, ask them for an invite code.")}</p>
         <label style={{ display: "flex", gap: "12px", alignItems: "flex-start", fontSize: "0.95rem" }}>
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} style={{ width: "24px", height: "24px", flexShrink: 0, accentColor: colors.primary }} />
-          <span>I am the child&apos;s parent or guardian, or I look after the child with their permission. I have read <Link href="/privacy" target="_blank" style={linkStyle}>how the data is handled</Link> and agree.</span>
+          <span>{tx("I am the child's parent or guardian, or I look after the child with their permission. I have read {link} and agree.", { link: <Link key="link" href="/privacy" target="_blank" style={linkStyle}>{t("how the data is handled")}</Link> })}</span>
         </label>
         {error && <p role="alert" style={{ color: colors.danger, fontWeight: 600 }}>{error}</p>}
-        <button type="submit" disabled={!ready} style={{ ...buttonStyle("primary", { full: true }), opacity: ready ? 1 : 0.5 }}>{busy ? "Checking…" : "Continue"}</button>
+        <button type="submit" disabled={!ready} style={{ ...buttonStyle("primary", { full: true }), opacity: ready ? 1 : 0.5 }}>{busy ? t("Checking…") : t("Continue")}</button>
       </form>
-      <p style={{ ...small, textAlign: "center", overflowWrap: "anywhere" }}>Signed in{email && ` as ${email}`}</p>
+      <p style={{ ...small, textAlign: "center", overflowWrap: "anywhere" }}>{email ? t("Signed in as {email}", { email }) : t("Signed in")}</p>
       <div style={{ display: "flex", gap: "10px" }}>
-        <button type="button" onClick={() => void signOut.run()} disabled={signOut.busy} style={{ ...buttonStyle("secondary", { small: true }), flex: 1 }}>Sign out</button>
-        <button type="button" onClick={() => void signOut.run({ deleteAccount: true })} disabled={signOut.busy} style={{ ...buttonStyle("secondary", { small: true }), flex: 1 }}>Delete my account</button>
+        <button type="button" onClick={() => void signOut.run()} disabled={signOut.busy} style={{ ...buttonStyle("secondary", { small: true }), flex: 1 }}>{t("Sign out")}</button>
+        <button type="button" onClick={() => void signOut.run({ deleteAccount: true })} disabled={signOut.busy} style={{ ...buttonStyle("secondary", { small: true }), flex: 1 }}>{t("Delete my account")}</button>
       </div>
-      {signOut.failed && <p role="alert" style={{ color: colors.danger, textAlign: "center" }}>That didn&apos;t work. Check your connection and try again.</p>}
+      {signOut.failed && <p role="alert" style={{ color: colors.danger, textAlign: "center" }}>{t("That didn't work. Check your connection and try again.")}</p>}
     </>
   );
 }

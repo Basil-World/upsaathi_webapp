@@ -5,15 +5,17 @@ import Link from "next/link";
 import { useMutation } from "convex/react";
 import { ChevronLeft } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { PhoneNotifications } from "@/components/PhoneNotifications";
 import { BigButton, Meter, Penguin, Pill, Stage, playCss as css } from "@/components/play/kit";
 import { SoundPill } from "@/components/play/SoundPill";
 import { getEmergencyContact, saveEmergencyContact } from "@/utils/emergencyContact";
 import { isMuted } from "@/utils/playSound";
 import { say, stopVoice } from "@/utils/voice";
+import { t, type Key } from "@/i18n";
 
 const AGES = Array.from({ length: 18 }, (_, i) => i + 1);
-const GAMES = [
+const GAMES: { href: string; icon: string; name: Key; text: Key }[] = [
   { href: "/play/move", icon: "🐻", name: "Move", text: "Jump, stretch and balance" },
   { href: "/play/speech", icon: "🗣️", name: "Talk", text: "Say sounds and words" },
   { href: "/play/stories", icon: "🌙", name: "Listen", text: "Hear a calm story" },
@@ -23,8 +25,7 @@ type Step = (typeof STEPS)[number];
 const QUESTIONS = STEPS.length - 2;
 
 // What Penguin says aloud. Never the child's name: some phones send speech to an online service.
-const SPOKEN: Record<Step, string> = {
-  hello: "",
+const SPOKEN: Partial<Record<Step, Key>> = {
   name: "What shall I call your child?",
   age: "How old is your child?",
   contact: "Who should we call in an emergency?",
@@ -68,7 +69,8 @@ export function Welcome({ child }: { child: { name: string; age?: number } | nul
     setState("idle");
     setAt(to);
     stopVoice();
-    if (!isMuted() && SPOKEN[STEPS[to]]) void say(SPOKEN[STEPS[to]]);
+    const words = SPOKEN[STEPS[to]];
+    if (!isMuted() && words) void say(t(words));
   };
   const saveChild = async (years: number | undefined) => {
     setState("saving");
@@ -99,57 +101,58 @@ export function Welcome({ child }: { child: { name: string; age?: number } | nul
   const ready = step === "name" ? called !== "" : step === "age" ? age !== undefined : step === "contact" ? phoneOk : true;
   return (
     <Stage
-      label="Set up with Penguin"
-      left={asking ? <Pill onClick={() => go(at - 1)} disabled={state === "saving"} aria-label="Back"><ChevronLeft size={20} style={{ margin: "0 -5px" }} /></Pill> : <span />}
-      right={<span style={{ display: "flex", gap: "8px" }}><SoundPill />{step !== "done" && <Pill href="/">Later</Pill>}</span>}
+      label={t("Set up with Penguin")}
+      left={asking ? <Pill onClick={() => go(at - 1)} disabled={state === "saving"} aria-label={t("Back")}><ChevronLeft size={20} style={{ margin: "0 -5px" }} /></Pill> : <span />}
+      right={<span style={{ display: "flex", gap: "8px" }}><SoundPill translated />{step !== "done" && <Pill href="/">{t("Not now")}</Pill>}</span>}
     >
       {asking && (
         <div>
-          <p role="status" style={{ fontSize: "0.9rem", fontWeight: 700, marginBottom: "6px" }}>Question {at} of {QUESTIONS}</p>
+          <p role="status" style={{ fontSize: "0.9rem", fontWeight: 700, marginBottom: "6px" }}>{t("Question {at} of {all}", { at, all: QUESTIONS })}</p>
           <Meter value={at} max={QUESTIONS} />
         </div>
       )}
       <form key={step} className={css.slide} onSubmit={(e) => { e.preventDefault(); if (ready && state !== "saving") next(); }} style={{ flex: 1, display: "flex", flexDirection: "column", gap: "16px" }}>
         {step === "hello" && (
           <div style={{ margin: "auto 0", textAlign: "center" }}>
-            <Penguin height={250} />
-            <h1 style={{ fontSize: "2.1rem", fontWeight: 800 }}>Hi! I&apos;m Penguin 👋</h1>
-            <p style={{ fontSize: "1.1rem", marginTop: "6px" }}>I play with your child, and the teddy keeps an ear out. Let&apos;s get to know each other. It takes about a minute.</p>
+            <div style={{ maxWidth: "280px", margin: "0 auto 12px" }}><LanguageSwitch /></div>
+            <Penguin height={230} />
+            <h1 style={{ fontSize: "2.1rem", fontWeight: 800 }}>{t("Hi! I'm Penguin 👋")}</h1>
+            <p style={{ fontSize: "1.1rem", marginTop: "6px" }}>{t("I play with your child, and the teddy keeps an ear out. Let's get to know each other. It takes about a minute.")}</p>
           </div>
         )}
         {step === "name" && (
-          <Ask title="What shall I call your child?" text="A nickname is best.">
-            <input className={css.field} aria-label="Name or nickname" value={name} maxLength={40} autoComplete="off" autoCapitalize="words" enterKeyHint="next" placeholder="Name or nickname" onChange={(e) => setName(e.target.value)} />
-            <p style={{ fontSize: "0.9rem" }}><Link href="/privacy" style={{ color: "#005999", fontWeight: 700 }}>How we handle your data</Link></p>
+          <Ask title={t("What shall I call your child?")} text={t("A nickname is best.")}>
+            <input className={css.field} aria-label={t("Name or nickname")} value={name} maxLength={40} autoComplete="off" autoCapitalize="words" enterKeyHint="next" placeholder={t("Name or nickname")} onChange={(e) => setName(e.target.value)} />
+            <p style={{ fontSize: "0.9rem" }}><Link href="/privacy" style={{ color: "#005999", fontWeight: 700 }}>{t("How we handle your data")}</Link></p>
           </Ask>
         )}
         {step === "age" && (
-          <Ask title={`How old is ${called}?`} text="So the games fit just right.">
-            <div role="group" aria-label="Age in years" style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: "8px" }}>
+          <Ask title={t("How old is {called}?", { called })} text={t("So the games fit just right.")}>
+            <div role="group" aria-label={t("Age in years")} style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: "8px" }}>
               {AGES.map((n) => <button key={n} type="button" aria-pressed={age === n} onClick={() => setAge(n)} className={css.choice} style={{ justifyContent: "center", padding: 0, fontSize: "1.25rem" }}>{n}</button>)}
             </div>
-            {state === "failed" && <p role="alert" style={{ color: "#B91C1C", fontWeight: 700 }}>That didn&apos;t save. Check your connection and try again.</p>}
+            {state === "failed" && <p role="alert" style={{ color: "#B91C1C", fontWeight: 700 }}>{t("That didn't save. Check your connection and try again.")}</p>}
           </Ask>
         )}
         {step === "contact" && (
-          <Ask title="Who should we call in an emergency?" text="The alarm gets a Call button.">
-            <input className={css.field} aria-label="Their name" value={contact.name} maxLength={40} autoComplete="off" placeholder="Name, e.g. Grandma" onChange={(e) => setContact({ ...contact, name: e.target.value })} />
-            <input className={css.field} aria-label="Their phone number" type="tel" value={contact.phone} maxLength={20} autoComplete="off" enterKeyHint="next" placeholder="Phone number" onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
-            <p style={{ fontSize: "0.9rem" }}>🔒 The number stays on this phone only.</p>
+          <Ask title={t("Who should we call in an emergency?")} text={t("The alarm gets a Call button.")}>
+            <input className={css.field} aria-label={t("Their name")} value={contact.name} maxLength={40} autoComplete="off" placeholder={t("Name, e.g. Grandma")} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
+            <input className={css.field} aria-label={t("Their phone number")} type="tel" value={contact.phone} maxLength={20} autoComplete="off" enterKeyHint="next" placeholder={t("Phone number")} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+            <p style={{ fontSize: "0.9rem" }}>{t("🔒 The number stays on this phone only.")}</p>
           </Ask>
         )}
         {step === "alerts" && (
-          <Ask title="Shall I tell you when something happens?" text="Like crying or a fall, even when the app is closed.">
+          <Ask title={t("Shall I tell you when something happens?")} text={t("Like crying or a fall, even when the app is closed.")}>
             <PhoneNotifications />
           </Ask>
         )}
         {step === "game" && (
-          <Ask title="What shall we play first?" text={`Ask ${called} to pick one!`}>
-            <div role="group" aria-label="Games" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <Ask title={t("What shall we play first?")} text={t("Ask {called} to pick one!", { called })}>
+            <div role="group" aria-label={t("Games")} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
               {GAMES.map((g) => (
                 <button key={g.href} type="button" aria-pressed={game.href === g.href} onClick={() => setGame(g)} className={css.choice}>
                   <span aria-hidden style={{ fontSize: "2.5rem", lineHeight: 1 }}>{g.icon}</span>
-                  <span><span style={{ display: "block", fontSize: "1.2rem", fontWeight: 800 }}>{g.name}</span>{g.text}</span>
+                  <span><span style={{ display: "block", fontSize: "1.2rem", fontWeight: 800 }}>{t(g.name)}</span>{t(g.text)}</span>
                 </button>
               ))}
             </div>
@@ -159,20 +162,20 @@ export function Welcome({ child }: { child: { name: string; age?: number } | nul
           <div style={{ margin: "auto 0", textAlign: "center" }}>
             <div className={css.pop} aria-hidden style={{ fontSize: "2.4rem" }}>🎉 ⭐ 🎉</div>
             <Penguin happy height={250} />
-            <h1 style={{ fontSize: "2rem", fontWeight: 800, overflowWrap: "anywhere" }}>Hooray, {called}!</h1>
-            <p style={{ fontSize: "1.1rem", marginTop: "6px" }}>We&apos;re all set. You can change anything in Profile.</p>
+            <h1 style={{ fontSize: "2rem", fontWeight: 800, overflowWrap: "anywhere" }}>{t("Hooray, {called}!", { called })}</h1>
+            <p style={{ fontSize: "1.1rem", marginTop: "6px" }}>{t("We're all set. You can change anything in Profile.")}</p>
           </div>
         )}
         <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
           {step === "done" ? (
             <>
-              <BigButton tone="yellow" href={game.href}>{game.icon} Let&apos;s play</BigButton>
-              <BigButton tone="plain" href="/">Go to Home</BigButton>
+              <BigButton tone="yellow" href={game.href}>{game.icon} {t("Let's play")}</BigButton>
+              <BigButton tone="plain" href="/">{t("Go to Home")}</BigButton>
             </>
           ) : (
-            <BigButton type="submit" tone={step === "hello" ? "yellow" : "blue"} disabled={!ready || state === "saving"}>{state === "saving" ? "Saving…" : step === "hello" ? "Let's begin" : "Next"}</BigButton>
+            <BigButton type="submit" tone={step === "hello" ? "yellow" : "blue"} disabled={!ready || state === "saving"}>{state === "saving" ? t("Saving…") : step === "hello" ? t("Let's begin") : t("Next")}</BigButton>
           )}
-          {(step === "age" || step === "contact") && <BigButton tone="plain" onClick={skip} disabled={state === "saving"}>Skip</BigButton>}
+          {(step === "age" || step === "contact") && <BigButton tone="plain" onClick={skip} disabled={state === "saving"}>{t("Skip")}</BigButton>}
         </div>
       </form>
     </Stage>
