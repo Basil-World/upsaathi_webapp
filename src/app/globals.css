@@ -36,7 +36,7 @@
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background-color: var(--bg-color);
+  background-color: #fff; /* some phones colour their bars with this; body::before covers the page itself */
   color: var(--text-main);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;

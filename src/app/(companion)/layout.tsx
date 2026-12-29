@@ -11,7 +11,7 @@ import { Contained } from "@/components/ui";
 const inter = Inter({ subsets: ["latin"] });
 
 export const viewport: Viewport = {
-  themeColor: "#06A23B",
+  themeColor: "#FFFFFF", // the phone's own bars above and below the app
   width: "device-width",
   initialScale: 1,
 };
