@@ -30,6 +30,11 @@ export const detections = query({
     const happened = (a: Doc<"alerts">) => outcomeOf(a.type, a.outcome)?.counts !== false;
     const cries = allCries.filter(happened);
     const falls = allFalls.filter(happened);
+    const reminders = await ctx.db
+      .query("alerts")
+      .withIndex("by_type", (q) => q.eq("type", "reminder").gte("_creationTime", since))
+      .order("desc")
+      .take(MAX_ALERTS);
     // The hours the teddy was connected: without them "no cries" could also mean "teddy was off"
     const online = await ctx.db
       .query("teddy_online_hours")
@@ -44,6 +49,9 @@ export const detections = query({
       falls: falls.map((a) => ({ id: a._id, at: a.timestamp, checked: a.resolved, outcome: a.outcome, note: a.note })),
       reasons: cries.flatMap((a) => (a.outcome ? [{ at: a.timestamp, outcome: a.outcome, note: a.note }] : [])),
       falseAlarms: [...allCries, ...allFalls].filter((a) => !happened(a)).map((a) => ({ at: a.timestamp, type: a.type })),
+      medicine: reminders.flatMap((a) =>
+        a.medicine === undefined ? [] : [{ id: a._id, at: a.timestamp, name: a.medicine, outcome: a.outcome, answeredAt: a.outcomeAt }],
+      ),
       onlineHours: online.map((h) => h.hour),
       trackedFrom: first?.hour ?? null,
     };

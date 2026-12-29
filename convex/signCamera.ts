@@ -55,6 +55,19 @@ export const MIN_SPEAK_CONFIDENCE = 0.15;
 export const NOT_RECOGNISED_SPEECH = "Sorry, I couldn't read that sign. Please try again.";
 const TEACH_FRAMES = 10;
 
+// Each sequence costs photo storage and speech, so nobody can start them without end
+export const LIMIT_WINDOW_MS = 10 * 60 * 1000;
+export const MAX_READINGS = 20;
+export const MAX_TEACHINGS = 40; // teaching a few signs takes many short recordings
+
+async function tooManyCaptures(ctx: MutationCtx, teaching: boolean, now: number) {
+  const recent = await ctx.db
+    .query("sign_captures")
+    .withIndex("by_createdAt", (q) => q.gt("createdAt", now - LIMIT_WINDOW_MS))
+    .take(MAX_READINGS + MAX_TEACHINGS);
+  return recent.filter((c) => (c.teachSignId !== undefined) === teaching).length >= (teaching ? MAX_TEACHINGS : MAX_READINGS);
+}
+
 const isOpen = (c: Doc<"sign_captures">) => OPEN_STATUSES.includes(c.status);
 
 // ─── app ─────────────────────────────────────────────────────────────────────
@@ -74,6 +87,9 @@ export const requestCapture = mutation({
         throw new Error("The camera is busy with another request, try again in a few seconds");
       }
       return latest._id; // one sequence at a time; the camera ignores triggers while busy
+    }
+    if (await tooManyCaptures(ctx, args.teachSignId !== undefined, now)) {
+      throw new Error(args.teachSignId ? "That was a lot of recordings. Try again in a few minutes." : "That was a lot of signs. Try again in a few minutes.");
     }
     const defaultFrames = args.teachSignId ? TEACH_FRAMES : DEFAULT_FRAMES;
     const requestedFrames = Math.min(MAX_FRAMES, Math.max(1, Math.round(args.frames ?? defaultFrames)));
@@ -245,6 +261,7 @@ export const addFrame = internalMutation({
     }
 
     if (!capture) {
+      if (await tooManyCaptures(ctx, false, now)) return null;
       // Photos the app didn't ask for (e.g. triggered from MQTT directly): start a capture for them
       const requestedFrames = Math.min(MAX_FRAMES, Math.max(1, Math.round(args.total ?? DEFAULT_FRAMES)));
       const id = await ctx.db.insert("sign_captures", {
@@ -577,7 +594,7 @@ export const submitReading = mutation({
     }
 
     const set = await loadSignSet(ctx);
-    // No signs taught yet -> the 16 starter signs, like the service does
+    // No signs taught yet -> the 15 starter signs, like the service does
     const examples: SignExample[] = set.length
       ? set.flatMap((s) => s.samples.map((x) => ({ name: s.name, speak: s.speak, landmarks: x.landmarks, aspect: x.aspect })))
       : STARTER_EXAMPLES;

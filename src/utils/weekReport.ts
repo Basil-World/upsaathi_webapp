@@ -9,6 +9,7 @@ export type Detections = {
   falls: { id: string; at: number; checked: boolean; outcome?: string; note?: string }[];
   reasons?: { at: number; outcome: string; note?: string }[]; // why the child cried, when a caregiver said
   falseAlarms?: { at: number; type: string }[]; // not counted as cries or falls
+  medicine?: { id: string; at: number; name: string; outcome?: string; answeredAt?: number }[]; // newest first
   onlineHours: number[];
   trackedFrom: number | null;
 };
@@ -63,8 +64,13 @@ export function weekReport(data: Detections, now: number, days = DAYS) {
   const reasons = new Map<string, number>();
   for (const r of data.reasons ?? []) if (within(r.at)) reasons.set(r.outcome, (reasons.get(r.outcome) ?? 0) + 1);
 
+  const medicine = (data.medicine ?? []).filter((m) => within(m.at));
+
   return {
     days: starts,
+    medicine,
+    given: medicine.filter((m) => m.outcome === "given").length,
+    notGiven: medicine.filter((m) => m.outcome === "not_given").length,
     reasons: [...reasons].map(([outcome, count]) => ({ outcome, count })).sort((a, b) => b.count - a.count),
     notes: (data.reasons ?? []).filter((r) => within(r.at) && r.note),
     falseAlarms: (data.falseAlarms ?? []).filter((f) => within(f.at)).length,

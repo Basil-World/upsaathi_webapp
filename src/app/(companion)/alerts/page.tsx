@@ -7,6 +7,7 @@ import { Check, ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { AlertIcon, alertLook } from "@/components/AlertIcon";
+import { MedicineCard } from "@/components/Medicine";
 import { OutcomeSheet } from "@/components/OutcomeSheet";
 import { Penguin } from "@/components/play/kit";
 import { PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
@@ -77,7 +78,8 @@ export default function AlertsPage() {
   const [allChecks, setAllChecks] = useState(false);
   const [allReminders, setAllReminders] = useState(false);
 
-  const reminders = (alerts ?? []).filter((a) => a.type === "reminder");
+  const medicines = (alerts ?? []).filter((a) => a.medicine !== undefined);
+  const reminders = (alerts ?? []).filter((a) => a.type === "reminder" && a.medicine === undefined);
   const checks = (alerts ?? []).filter((a) => a.type !== "reminder").sort((a, b) => Number(isActiveAlert(b, now)) - Number(isActiveAlert(a, now)) || lastSeenAt(b) - lastSeenAt(a));
 
   const clearReminders = async () => {
@@ -110,11 +112,18 @@ export default function AlertsPage() {
         </section>
       )}
 
+      {medicines.length > 0 && (
+        <section style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <h2 style={heading}>Medicine ({medicines.length})</h2>
+          {medicines.map((a) => <MedicineCard key={a._id} alert={a} now={now} />)}
+        </section>
+      )}
+
       {reminders.length > 0 && (
         <section>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
             <h2 style={heading}>Reminders ({reminders.length})</h2>
-            {reminders.length > 1 && <button onClick={() => void clearReminders()} disabled={clearing === "busy"} style={{ minHeight: "44px", padding: "0 4px", background: "none", border: "none", font: "inherit", fontSize: "0.9rem", fontWeight: 700, color: colors.primary, cursor: "pointer" }}>{clearing === "busy" ? "Clearing…" : "Clear all"}</button>}
+            {reminders.length > 1 && <button onClick={() => void clearReminders()} disabled={clearing === "busy"} style={{ minHeight: "44px", padding: "0 4px", background: "none", border: "none", font: "inherit", fontSize: "0.9rem", fontWeight: 700, color: colors.primary, cursor: "pointer" }}>{clearing === "busy" ? "Clearing…" : `Clear all ${reminders.length}`}</button>}
           </div>
           {clearing === "failed" && <p role="alert" style={{ margin: "0 0 8px", color: colors.danger, fontSize: "0.9rem" }}>That didn&apos;t work. Check your connection and try again.</p>}
           <div style={{ ...cardStyle, padding: "2px 14px" }}>

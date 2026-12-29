@@ -28,7 +28,17 @@ export const OUTCOMES: Record<string, Record<string, Outcome>> = {
     other: { label: "Something else", icon: "💬", counts: true },
     false_alarm: FALSE_ALARM("Was not crying"),
   },
+  // Only medicine reminders are answered. A record of what was tapped, never advice.
+  reminder: {
+    given: { label: "Given", icon: "✅", counts: true },
+    not_given: { label: "Not given", icon: "✖️", counts: true },
+  },
 };
+
+const MEDICINE = /\b(medicines?|medication|tablets?|pills?|syrup|capsules?|drops|dose|inhaler|insulin|antibiotics?)\b|മരുന്ന/i;
+
+/** Reminders for medicine ask whether it was given. */
+export const isMedicine = ({ icon, title }: { icon: string; title: string }) => icon === "💊" || MEDICINE.test(title);
 
 export const outcomeOf = (type: string, outcome?: string): Outcome | undefined =>
   outcome === undefined ? undefined : OUTCOMES[type]?.[outcome];

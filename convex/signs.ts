@@ -159,7 +159,7 @@ export const addPhoneSamples = mutation({
   },
 });
 
-// One-time import of the 16 starter signs; only when there are no signs yet.
+// One-time import of the 15 starter signs; only when there are no signs yet.
 export const importStarterSigns = mutation({
   args: {},
   handler: async (ctx) => {
@@ -180,6 +180,27 @@ export const importStarterSigns = mutation({
       );
     }
     return STARTER_SIGNS.length;
+  },
+});
+
+// "Gun" was a starter sign once and doesn't belong in a child's list. Run by crons.ts; a sign
+// of that name without starter examples was made by a caregiver, and stays.
+export const removeStarterGun = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const sign = await ctx.db
+      .query("sign_classes")
+      .withIndex("by_key", (q) => q.eq("key", "gun"))
+      .unique();
+    if (!sign) return false;
+    const samples = await ctx.db
+      .query("sign_samples")
+      .withIndex("by_signId", (q) => q.eq("signId", sign._id))
+      .take(MAX_SAMPLES_PER_SIGN);
+    if (!samples.some((s) => s.source === "starter")) return false;
+    await deleteSamples(ctx, sign._id);
+    await ctx.db.delete(sign._id);
+    return true;
   },
 });
 

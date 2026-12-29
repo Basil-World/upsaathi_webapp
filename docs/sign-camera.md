@@ -101,7 +101,7 @@ Libraries: PubSubClient and ArduinoJson. The sketch uses ArduinoJson **v7** (`Js
 - **Light:** in front of the child, not behind. Backlight (a window behind the hand) is the most common failure.
 - **Hold the sign still** for about 3 s while the 5 photos are taken. The cloud uses a majority vote across the photos.
 
-Signs the model knows today: Bad, Food, Gun, Hello, I Love You, Love, Super, Thank You, You, four, good, i, left, think, three, victory.
+Signs the model knows today: Bad, Food, Hello, I Love You, Love, Super, Thank You, You, four, good, i, left, think, three, victory.
 
 ---
 
@@ -147,7 +147,7 @@ When the camera's photos are in, the capture goes to `recognizing` and:
    through `signCamera.pendingForPhone`, claims it (`claimReading`), runs MediaPipe on each photo in the
    browser and sends the 21 hand points back (`submitReading`). Convex matches them with
    `signClassifier.ts` (a TypeScript port of the Python matcher, same constants and tests) against the
-   taught signs, or the 16 starter signs when none are taught, then queues the speech.
+   taught signs, or the 15 starter signs when none are taught, then queues the speech.
 2. **No phone claims it within 10 s** (`PHONE_CLAIM_MS`), or the phone claims it but doesn't answer within
    30 s (`PHONE_WORK_MS`), or the phone reports an error (`failReading`): `recognize` sends the photos to the
    Python service if `SIGN_SERVICE_URL`/`SIGN_SERVICE_TOKEN` are set.

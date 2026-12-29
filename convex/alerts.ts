@@ -133,9 +133,10 @@ export const setOutcome = mutation({
     const alert = await ctx.db.get(args.id);
     if (!alert) throw new Error("That alert no longer exists");
     if (!outcomeOf(alert.type, args.outcome)) throw new Error("Unknown answer");
+    if (alert.type === "reminder" && alert.medicine === undefined) throw new Error("Only medicine reminders are answered");
     const note = args.note?.trim() || undefined;
     if (note && note.length > MAX_NOTE_CHARS) throw new Error(`Keep the note under ${MAX_NOTE_CHARS} characters`);
-    await ctx.db.patch(args.id, { outcome: args.outcome, note, resolved: true, resolvedAt: alert.resolvedAt ?? Date.now() });
+    await ctx.db.patch(args.id, { outcome: args.outcome, outcomeAt: Date.now(), note, resolved: true, resolvedAt: alert.resolvedAt ?? Date.now() });
   },
 });
 
@@ -149,9 +150,11 @@ export const resolveAllOfType = mutation({
       .withIndex("by_type_and_resolved", (q) => q.eq("type", args.type).eq("resolved", false))
       .take(500);
     const now = Date.now();
-    for (const alert of open) {
+    // Medicine is never cleared along with the rest: someone has to say if it was given
+    const cleared = open.filter((a) => a.medicine === undefined);
+    for (const alert of cleared) {
       await ctx.db.patch(alert._id, { resolved: true, resolvedAt: now });
     }
-    return open.length;
+    return cleared.length;
   },
 });

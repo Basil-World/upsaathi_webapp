@@ -14,6 +14,17 @@ export const isActiveAlert = (alert: Doc<"alerts">, now: number) =>
 export const alertTitle = (type: string) =>
   type === "fall_detection" ? "Fall detected" : type === "reminder" ? "Reminder" : "Crying detected";
 
+/** How many alerts of one kind are waiting for a check. "I've checked" clears all of them. */
+export const waitingCount = (alerts: Doc<"alerts">[] | undefined, type: string) => (alerts ?? []).filter((a) => a.type === type).length;
+
+/** Said next to "I've checked" when that clears more than the alert on the screen; null for a single one. */
+export function clearsText(count: number, type: string) {
+  if (count < 2) return null;
+  const others = count - 1;
+  const [one, many] = type === "fall_detection" ? ["fall", "falls"] : ["cry", "cries"];
+  return `This also checks off ${others} other ${others === 1 ? one : many} still waiting.`;
+}
+
 export const alertRoute = (type: string) =>
   type === "fall_detection" ? "/fall-detection" : type === "reminder" ? "/reminders" : "/cry-detection";
 

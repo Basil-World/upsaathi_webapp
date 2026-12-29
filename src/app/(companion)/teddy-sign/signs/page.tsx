@@ -9,7 +9,15 @@ import { PageHeader, Screen, colors, listCardStyle, inputStyle } from "@/compone
 
 // Examples a sign needs before it is recognised reliably
 const GOOD_EXAMPLES = 15;
-const MIN_EXAMPLES = 5;
+
+// The signs that help a child most, to teach before any other
+const USEFUL = [
+  { name: "Food", icon: "🍽️", speak: "I want food" },
+  { name: "Water", icon: "💧", speak: "I want water" },
+  { name: "Toilet", icon: "🚽", speak: "I need the toilet" },
+  { name: "Pain", icon: "🤕", speak: "Something hurts" },
+  { name: "Help", icon: "🙋", speak: "Please help me" },
+];
 
 const card = listCardStyle;
 const input = inputStyle;
@@ -46,6 +54,7 @@ export default function SignsPage() {
   const [phoneSign, setPhoneSign] = useState<{ id: Id<"sign_classes">; name: string } | null>(null);
   const [editing, setEditing] = useState<Id<"sign_classes"> | null>(null);
   const [editSpeak, setEditSpeak] = useState("");
+  const [scrollTo, setScrollTo] = useState<{ id: Id<"sign_classes"> } | null>(null); // a new object each time, so the same sign scrolls again
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -64,6 +73,20 @@ export default function SignsPage() {
     ? latestTeach.teachSignId
     : undefined;
 
+  const known = (sign: string) => signs?.find((s) => s.name.trim().toLowerCase() === sign.toLowerCase());
+  /** Opens a useful sign for teaching, and adds it first when it isn't there. */
+  const teachUseful = ({ name, speak }: (typeof USEFUL)[number]) =>
+    void run(async () => {
+      const id = known(name)?._id ?? (await createSign({ name, speak }));
+      setOpen({ id, part: "teach" });
+      setScrollTo({ id });
+    });
+  // A sign added just now is listed a moment later
+  const listed = signs?.some((s) => s._id === scrollTo?.id);
+  useEffect(() => {
+    if (scrollTo && listed) document.getElementById(`sign-${scrollTo.id}`)?.scrollIntoView({ block: "center" });
+  }, [scrollTo, listed]);
+
   return (
     <Screen>
       <PageHeader title="Teddy's signs" backHref="/teddy-sign" />
@@ -79,6 +102,26 @@ export default function SignsPage() {
           <span>{error}</span>
           <button onClick={() => setError(null)} aria-label="Dismiss" style={{ background: "none", border: "none", color: "#B91C1C", cursor: "pointer" }}><X size={18} /></button>
         </div>
+      )}
+
+      {signs && !USEFUL.every((u) => (known(u.name)?.sampleCount ?? 0) >= GOOD_EXAMPLES) && (
+        <section style={card}>
+          <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Teach these first</h2>
+          <p style={{ margin: "2px 0 12px", fontSize: "0.88rem", color: "var(--text-secondary)" }}>They help your child ask for what matters most. Tap one to teach it.</p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: "6px" }}>
+            {USEFUL.map((u) => {
+              const count = known(u.name)?.sampleCount ?? 0;
+              const ready = count >= GOOD_EXAMPLES;
+              return (
+                <button key={u.name} disabled={busy} onClick={() => teachUseful(u)} style={{ minHeight: "76px", padding: "8px 0", borderRadius: "16px", border: "none", backgroundColor: ready ? colors.successSoft : colors.primarySoft, font: "inherit", fontSize: "0.82rem", fontWeight: 600, color: "var(--text-main)", cursor: "pointer" }}>
+                  <span aria-hidden style={{ display: "block", fontSize: "1.5rem", lineHeight: 1.3 }}>{u.icon}</span>
+                  {u.name}
+                  <span style={{ display: "block", fontSize: "0.75rem", fontWeight: 500, color: ready ? "#166534" : "#475569" }}>{ready ? "Ready" : `${count} of ${GOOD_EXAMPLES}`}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       <form
@@ -104,9 +147,9 @@ export default function SignsPage() {
         <p style={{ color: "var(--text-secondary)" }}>Loading…</p>
       ) : signs.length === 0 ? (
         <div style={{ ...card, textAlign: "center", color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: "12px", alignItems: "center" }}>
-          No signs yet. Until you add some, the teddy uses its 16 built-in starter signs.
+          No signs yet. Until you add some, the teddy uses its 15 built-in starter signs.
           <button disabled={busy} onClick={() => void run(() => importStarter({}))} style={smallButton("#0369A1")}>
-            Load the 16 starter signs here to add examples to them
+            Load the 15 starter signs here to add examples to them
           </button>
         </div>
       ) : (
@@ -114,10 +157,10 @@ export default function SignsPage() {
           const teaching = teachingId === s._id;
           const part = open?.id === s._id ? open.part : null;
           const toggle = (to: "teach" | "more") => setOpen(part === to ? null : { id: s._id, part: to });
-          const colour = s.sampleCount >= GOOD_EXAMPLES ? "#15803D" : s.sampleCount >= MIN_EXAMPLES ? "#9A4006" : "#B91C1C";
+          const ready = s.sampleCount >= GOOD_EXAMPLES;
           const lastTeach = latestTeach?.teachSignId === s._id ? latestTeach : undefined;
           return (
-            <div key={s._id} style={{ ...card, display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div key={s._id} id={`sign-${s._id}`} style={{ ...card, scrollMarginTop: "20px", display: "flex", flexDirection: "column", gap: "10px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: "1.1rem", color: "var(--text-main)" }}>{s.name}</div>
@@ -144,8 +187,9 @@ export default function SignsPage() {
                     </button>
                   )}
                 </div>
-                <span style={{ flexShrink: 0, fontSize: "0.82rem", fontWeight: 700, color: colour }}>
-                  {s.sampleCount} example{s.sampleCount === 1 ? "" : "s"}
+                <span style={{ flexShrink: 0, textAlign: "right", fontSize: "0.82rem", fontWeight: 700, color: ready ? "#15803D" : "#9A4006" }}>
+                  {ready ? "Ready" : "Needs more practice"}
+                  <span style={{ display: "block", fontWeight: 500, color: "var(--text-secondary)" }}>{s.sampleCount} of {GOOD_EXAMPLES} examples</span>
                 </span>
               </div>
 

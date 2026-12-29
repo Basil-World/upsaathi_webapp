@@ -279,15 +279,15 @@ describe("Custom signs", () => {
 
   test("starter signs import once; delete removes examples", async () => {
     const t = convexTest(schema, modules);
-    expect(await t.mutation(api.signs.importStarterSigns, {})).toBe(16);
+    expect(await t.mutation(api.signs.importStarterSigns, {})).toBe(15);
     await expect(t.mutation(api.signs.importStarterSigns, {})).rejects.toThrow(/already exist/);
     const signs = await t.query(api.signs.listSigns, {});
-    expect(signs).toHaveLength(16);
+    expect(signs).toHaveLength(15);
     expect(signs.find((s) => s.name === "Thank You")?.sampleCount).toBe(2);
     await t.mutation(api.signs.deleteSign, { signId: signs[0]._id });
-    expect(await t.query(api.signs.listSigns, {})).toHaveLength(15);
+    expect(await t.query(api.signs.listSigns, {})).toHaveLength(14);
     const left = await t.run((ctx) => ctx.db.query("sign_samples").collect());
-    expect(left).toHaveLength(16);
+    expect(left).toHaveLength(15);
   });
 
   test("invalid phone examples are rejected", async () => {

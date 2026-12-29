@@ -7,6 +7,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Check, X } from "lucide-react";
 import { AlertIcon, alertLook } from "@/components/AlertIcon";
+import { MedicineAnswer } from "@/components/Medicine";
 import { buttonStyle } from "@/components/ui";
 import { alertRoute, alertTitle, formatAgo, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
 import { announceOnce, isClosed, readClosedAt, saveClosedAt } from "@/utils/alertMemory";
@@ -21,7 +22,8 @@ export default function GlobalAlertIsland() {
 
   // Skip only the kind this page already shows, so a fall still appears over the cry alarm. Falls come first.
   const waiting = (alerts ?? []).filter((a) =>
-    alertRoute(a.type) !== pathname && isActiveAlert(a, now) && !closedReminders.includes(a._id) && !isClosed(a, closedAt),
+    alertRoute(a.type) !== pathname && isActiveAlert(a, now) && !closedReminders.includes(a._id) && !isClosed(a, closedAt) &&
+    !(a.medicine !== undefined && pathname === "/alerts"), // answered on the page itself
   );
   const activeAlert = waiting.find((a) => a.type === "fall_detection") ?? waiting.find((a) => a.type !== "reminder") ?? waiting[0];
 
@@ -43,11 +45,13 @@ export default function GlobalAlertIsland() {
 
   const { type } = activeAlert;
   const reminder = type === "reminder";
-  const look = alertLook(type);
+  const { medicine } = activeAlert;
+  const look = alertLook(medicine === undefined ? type : "medicine");
   const close = () => {
     if (reminder) {
       setClosedReminders((ids) => [...ids, activeAlert._id]);
-      void resolveAlert({ id: activeAlert._id }); // a closed reminder is done
+      // Closed is done, except for medicine: that stays listed until someone answers
+      if (medicine === undefined) void resolveAlert({ id: activeAlert._id });
     } else {
       // Stays quiet for repeats of this event, and stays listed until someone has checked
       const next = { ...closedAt, [type]: Date.now() };
@@ -61,17 +65,19 @@ export default function GlobalAlertIsland() {
     <div style={{ position: "fixed", top: "calc(12px + env(safe-area-inset-top))", left: 0, right: 0, zIndex: 99999, display: "flex", justifyContent: "center", padding: "0 12px", pointerEvents: "none" }}>
       <div role="alert" className="alert-card" style={{ pointerEvents: "auto", width: "100%", maxWidth: "440px", padding: "14px", borderRadius: "28px", backgroundColor: "rgba(255,255,255,0.95)", backdropFilter: "blur(20px)", color: "var(--text-main)", border: `2px solid ${look.color}`, boxShadow: "0 14px 36px rgba(15,23,42,0.28)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <AlertIcon type={type} live />
+          <AlertIcon type={medicine === undefined ? type : "medicine"} live />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: "1.1rem", fontWeight: 800, color: look.color }}>{alertTitle(type)}</div>
+            <div style={{ fontSize: "1.1rem", fontWeight: 800, color: look.color }}>{medicine === undefined ? alertTitle(type) : "Medicine time"}</div>
             <div style={{ fontSize: "0.9rem", overflowWrap: "anywhere" }}>{reminder ? activeAlert.message : `${formatAgo(lastSeenAt(activeAlert), now)}${times}`}</div>
           </div>
-          {!reminder && <button type="button" onClick={close} aria-label="Close" style={{ width: "44px", height: "44px", marginRight: "-6px", display: "grid", placeItems: "center", background: "none", border: "none", color: "#475569", cursor: "pointer", flexShrink: 0 }}><X size={20} /></button>}
+          {(!reminder || medicine !== undefined) && <button type="button" onClick={close} aria-label="Close" style={{ width: "44px", height: "44px", marginRight: "-6px", display: "grid", placeItems: "center", background: "none", border: "none", color: "#475569", cursor: "pointer", flexShrink: 0 }}><X size={20} /></button>}
         </div>
-        <div style={{ display: "flex", gap: "10px", marginTop: "12px" }}>
+        {medicine !== undefined ? (
+          <div style={{ marginTop: "12px" }}><MedicineAnswer key={activeAlert._id} id={activeAlert._id} name={medicine} /></div>
+        ) : <div style={{ display: "flex", gap: "10px", marginTop: "12px" }}>
           {reminder && <button type="button" onClick={close} style={{ ...buttonStyle("success", { small: true }), flex: 1 }}><Check size={18} /> Done</button>}
           <Link href={alertRoute(type)} style={{ ...buttonStyle(reminder ? "secondary" : "danger", { small: true }), flex: 1, textDecoration: "none", ...(reminder ? {} : { backgroundColor: look.color }) }}>{reminder ? "See reminders" : "Check now"}</Link>
-        </div>
+        </div>}
       </div>
     </div>
   );
