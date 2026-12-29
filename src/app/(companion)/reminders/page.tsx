@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery } from "convex/react";
 import { ChevronDown, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
+import { isMedicine } from "../../../../convex/alertRules";
 import type { Doc } from "../../../../convex/_generated/dataModel";
+import { WaitingMedicines } from "@/components/Medicine";
 import { REMINDER_TYPES, ReminderSheet, chipStyle } from "@/components/ReminderSheet";
 import { TopIcons } from "@/components/TopIcons";
 import { EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors } from "@/components/ui";
@@ -29,6 +32,7 @@ export default function RemindersPage() {
     <Screen>
       <PageHeader title="Reminders" tab right={<TopIcons />} />
 
+      <WaitingMedicines now={now} />
       {next && <NextCard reminder={next} now={now} teddyOff={teddy === "offline" || teddy === "never"} />}
       <button onClick={() => setSheet("new")} style={buttonStyle("primary", { full: true })}><Plus size={20} /> Add reminder</button>
 
@@ -55,6 +59,7 @@ export default function RemindersPage() {
         ))
       )}
 
+      {(reminders ?? []).some((r) => isMedicine(r)) && <Link href="/report" style={{ ...buttonStyle("secondary", { full: true, small: true }), textDecoration: "none" }}>See what medicine was given</Link>}
       {done.length > 0 && <Done items={done} now={now} onEdit={setSheet} />}
       {sheet && <ReminderSheet reminder={sheet === "new" ? undefined : sheet} onClose={close} />}
     </Screen>

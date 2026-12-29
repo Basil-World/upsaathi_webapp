@@ -1,7 +1,8 @@
-import { AlertTriangle, Bell, Radio } from "lucide-react";
+import { AlertTriangle, Bell, Pill, Radio } from "lucide-react";
 
 const LOOK: Record<string, { Icon: typeof Bell; color: string; soft: string }> = {
   fall_detection: { Icon: AlertTriangle, color: "#B91C1C", soft: "#FEE2E2" },
+  medicine: { Icon: Pill, color: "#005999", soft: "#E0F2FE" },
   reminder: { Icon: Bell, color: "#047857", soft: "#D1FAE5" },
 };
 const CRY = { Icon: Radio, color: "#C2410C", soft: "#FFEDD5" };

@@ -2,6 +2,7 @@ import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 const MAX_RECORDS = 1500;
+export const MAX_SAVED = 300; // in 10 minutes, far more than a child can play
 
 /** Saves one finished move, practised word or story. */
 export const record = mutation({
@@ -15,6 +16,11 @@ export const record = mutation({
   },
   handler: async (ctx, args) => {
     if (!args.item || args.item.length > 60) throw new Error("Unknown item");
+    const recent = await ctx.db
+      .query("play_records")
+      .withIndex("by_creation_time", (q) => q.gt("_creationTime", Date.now() - 10 * 60 * 1000))
+      .take(MAX_SAVED);
+    if (recent.length >= MAX_SAVED) throw new Error("Too many results at once. Try again in a few minutes.");
     await ctx.db.insert("play_records", args);
   },
 });

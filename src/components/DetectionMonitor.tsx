@@ -8,7 +8,7 @@ import type { FunctionReference } from "convex/server";
 import { CheckCircle2, ChevronLeft, Phone, UserPlus } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
-import { formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
+import { clearsText, formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow, waitingCount } from "@/utils/alertDisplay";
 import { announceOnce } from "@/utils/alertMemory";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { telHref } from "@/utils/emergencyContact";
@@ -50,6 +50,7 @@ export function DetectionMonitor(props: {
   const teddy = teddyStatus(useQuery(api.health.getSystemStatus)?.devices, now);
   const resolveAllOfType = useMutation(api.alerts.resolveAllOfType);
 
+  const unchecked = waitingCount(alerts, type);
   const active = alerts?.find((a) => a.type === type && isActiveAlert(a, now));
 
   // Announce each new episode once
@@ -97,8 +98,9 @@ export function DetectionMonitor(props: {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           {saveError}
+          {unchecked > 1 && <p style={{ margin: 0, textAlign: "center", fontSize: "0.9rem", color: "#d1d5db" }}>{clearsText(unchecked, type)}</p>}
           <button onClick={handleChecked} disabled={resolving} style={{ ...buttonStyle("success", { full: true }), padding: "18px", opacity: resolving ? 0.6 : 1 }}>
-            <CheckCircle2 size={22} /> {resolving ? "Clearing…" : props.checkedLabel}
+            <CheckCircle2 size={22} /> {resolving ? "Clearing…" : unchecked > 1 ? `${props.checkedLabel} (all ${unchecked})` : props.checkedLabel}
           </button>
           <Link href={contact ? telHref(contact.phone) : "/profile#contact"} style={{ ...buttonStyle("danger", { full: true }), padding: "18px" }}>
             {contact ? <Phone size={22} /> : <UserPlus size={22} />} {contactLabel}
@@ -110,7 +112,6 @@ export function DetectionMonitor(props: {
   }
 
   const rows = history ? (showAll ? history : history.slice(0, 5)) : [];
-  const unchecked = alerts?.filter((a) => a.type === type).length ?? 0;
   const off = teddy.status === "offline" || teddy.status === "never";
   const statusTitle = off ? "Not monitoring" : teddy.status === "checking" ? "Checking the teddy…" : "Monitoring the teddy";
   const statusText =
@@ -150,7 +151,7 @@ export function DetectionMonitor(props: {
             </>
           ) : (
             <button onClick={() => setConfirming(true)} style={buttonStyle("success", { full: true })}>
-              <CheckCircle2 size={20} /> {props.checkedLabel}
+              <CheckCircle2 size={20} /> {unchecked > 1 ? `${props.checkedLabel} (all ${unchecked})` : props.checkedLabel}
             </button>
           )}
         </div>

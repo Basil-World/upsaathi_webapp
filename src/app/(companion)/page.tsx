@@ -14,7 +14,7 @@ import { SetupGuide } from "@/components/SetupGuide";
 import { TopIcons } from "@/components/TopIcons";
 import { useEmergencyContact } from "@/hooks/useEmergencyContact";
 import { useWeekReport } from "@/hooks/useWeekReport";
-import { alertRoute, formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow } from "@/utils/alertDisplay";
+import { alertRoute, clearsText, formatAgo, formatWhen, isActiveAlert, lastSeenAt, useNow, waitingCount } from "@/utils/alertDisplay";
 import { telHref } from "@/utils/emergencyContact";
 import { locationStatus } from "@/utils/locationDisplay";
 import { clock } from "@/utils/reminderList";
@@ -30,7 +30,7 @@ function greeting() {
 }
 
 /** A cry or fall happening now. It can only be cleared by saying the child was checked. */
-function AlarmCard({ alert, now, onChecked }: { alert: Doc<"alerts">; now: number; onChecked: (alert: Doc<"alerts">) => void }) {
+function AlarmCard({ alert, waiting, now, onChecked }: { alert: Doc<"alerts">; waiting: number; now: number; onChecked: (alert: Doc<"alerts">) => void }) {
   const resolveAllOfType = useMutation(api.alerts.resolveAllOfType);
   const contact = useEmergencyContact();
   const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
@@ -59,13 +59,14 @@ function AlarmCard({ alert, now, onChecked }: { alert: Doc<"alerts">; now: numbe
       </Link>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "14px" }}>
         <button onClick={() => void checked()} disabled={state === "saving"} style={{ ...small, backgroundColor: "#fff", color: "#B91C1C" }}>
-          <CheckCircle2 size={18} /> {state === "saving" ? "Saving…" : "I've checked"}
+          <CheckCircle2 size={18} /> {state === "saving" ? "Saving…" : waiting > 1 ? `I've checked all ${waiting}` : "I've checked"}
         </button>
         <Link href={contact.phone ? telHref(contact.phone) : "/profile#contact"} style={{ ...small, border: "2px solid #fff", minWidth: 0 }}>
           {contact.phone ? <Phone size={18} style={{ flexShrink: 0 }} /> : <UserPlus size={18} style={{ flexShrink: 0 }} />}
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{contact.phone ? `Call ${contact.name || "contact"}` : "Add contact"}</span>
         </Link>
       </div>
+      {waiting > 1 && <div style={{ marginTop: "10px", fontSize: "0.85rem" }}>{clearsText(waiting, alert.type)}</div>}
       {state === "failed" && <div style={{ marginTop: "10px", fontSize: "0.85rem" }}>That didn&apos;t save. Check your connection and try again.</div>}
     </div>
   );
@@ -177,7 +178,7 @@ export default function Home() {
       </header>
 
       <section style={{ position: "relative", zIndex: 1, padding: "0 20px 130px", display: "flex", flexDirection: "column", gap: "12px" }}>
-        {alarms.map((a) => <AlarmCard key={a._id} alert={a} now={now} onChecked={setAsking} />)}
+        {alarms.map((a) => <AlarmCard key={a._id} alert={a} waiting={waitingCount(alerts, a.type)} now={now} onChecked={setAsking} />)}
         {/* Never "all calm" while the teddy can't hear anything, or while something waits to be checked */}
         {teddy.status === "offline" || teddy.status === "never" ? (
           <StatusCard href="/devices" icon={<WifiOff size={26} />} title="Not monitoring" bg="#FEE2E2" color="#991B1B"

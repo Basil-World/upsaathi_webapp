@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useQuery } from "convex/react";
 import { AlertTriangle, ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { OUTCOMES, outcomeOf } from "../../../../convex/alertRules";
 import { BarChart, CRY_COLOR } from "@/components/BarChart";
+import { MedicineAnswer } from "@/components/Medicine";
 import { Segmented } from "@/components/Segmented";
 import { useWeekReport } from "@/hooks/useWeekReport";
 import { formatWhen, useNow } from "@/utils/alertDisplay";
@@ -69,6 +71,43 @@ function Stat({ value, label }: { value: number; label: string }) {
       <div style={{ fontSize: "1.7rem", fontWeight: 700, lineHeight: 1.2, fontVariantNumeric: "tabular-nums" }}>{value}</div>
       <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>{label}</div>
     </div>
+  );
+}
+
+const MEDICINES_SHOWN = 6;
+
+/** What was tapped for each medicine reminder. Tapping a row changes the answer. */
+function MedicineRecord({ report, now }: { report: WeekReport; now: number }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const { medicine, given, notGiven } = report;
+  const silent = medicine.length - given - notGiven;
+  const parts = [`Given ${given} of ${medicine.length}`, notGiven > 0 && `not given ${notGiven}`, silent > 0 && `no answer ${silent}`].filter(Boolean);
+  return (
+    <Card title="Medicine" text={`${parts.join(", ")}.`}>
+      <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0 }}>
+        {medicine.map((m, i) => {
+          const colour = m.outcome === "given" ? "#15803D" : m.outcome === "not_given" ? "#B91C1C" : "#9A4006";
+          return (
+            <li key={m.id} className={!all && i >= MEDICINES_SHOWN ? "print-only" : undefined}>
+              <button onClick={() => setOpen(open === m.id ? null : m.id)} aria-expanded={open === m.id} style={{ width: "100%", minHeight: "48px", display: "flex", alignItems: "center", gap: "10px", padding: "6px 0", background: "none", border: "none", font: "inherit", fontSize: "0.9rem", color: "inherit", textAlign: "left", cursor: "pointer" }}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "block", fontWeight: 600, overflowWrap: "anywhere" }}>{m.name}</span>
+                  <span style={{ fontSize: "0.85rem", color: "#475569" }}>{dayName(m.at)}, {formatWhen(m.at, now)}</span>
+                </span>
+                <span style={{ textAlign: "right", fontWeight: 600, color: colour }}>
+                  {outcomeOf("reminder", m.outcome)?.label ?? "No answer"}
+                  {m.answeredAt !== undefined && <span style={{ display: "block", fontSize: "0.82rem", fontWeight: 400, color: "#475569" }}>marked {formatWhen(m.answeredAt, m.at)}</span>}
+                </span>
+              </button>
+              {open === m.id && <div className="no-print" style={{ padding: "4px 0 12px" }}><MedicineAnswer id={m.id as Id<"alerts">} name={m.name} outcome={m.outcome} onSaved={() => setOpen(null)} /></div>}
+            </li>
+          );
+        })}
+      </ul>
+      {medicine.length > MEDICINES_SHOWN && <button className="no-print" onClick={() => setAll(!all)} aria-expanded={all} style={buttonStyle("secondary", { full: true, small: true })}>{all ? "Show less" : `Show all ${medicine.length}`}</button>}
+      <p style={{ margin: "10px 0 0", fontSize: "0.85rem", color: "#475569" }}>Marked by hand in the app. The teddy can&apos;t check it. Follow your doctor&apos;s advice about missed medicine.</p>
+    </Card>
   );
 }
 
@@ -145,6 +184,7 @@ function Report({ period, back, onBack }: { period: Period; back: number; onBack
               </Link>
             ))}
           </Card>
+          {r.medicine.length > 0 && <MedicineRecord key={end === now ? period : end} report={r} now={now} />}
           <Card title="About these numbers" text={`${listening(r)} False alarms and a dropped teddy are not counted as cries or falls.`} />
         </>
       )}

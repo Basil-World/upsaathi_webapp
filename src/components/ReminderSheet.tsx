@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
-import { Volume2, X } from "lucide-react";
+import { Pill, Volume2, X } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import { isMedicine } from "../../convex/alertRules";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { dayLabel, isoDate, nextHour } from "@/utils/reminderList";
 import { buttonStyle, colors, inputStyle, roundIconButton } from "@/components/ui";
@@ -161,6 +162,12 @@ export function ReminderSheet({ reminder, onClose }: { reminder?: Doc<"reminders
           <div style={{ display: "flex", gap: "10px", padding: "12px 14px", borderRadius: "14px", backgroundColor: colors.primarySoft, color: "#004E87", fontSize: "0.9rem" }}>
             <Volume2 size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
             <span>The teddy will say: &ldquo;It is {form.time}, time for {form.title.trim()}&rdquo;</span>
+          </div>
+        )}
+        {isMedicine(form) && (
+          <div style={{ display: "flex", gap: "10px", fontSize: "0.9rem", color: "#475569" }}>
+            <Pill size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
+            <span>At this time the app asks if it was given, and keeps your answer for the report.</span>
           </div>
         )}
         <div style={{ position: "sticky", bottom: 0, margin: "0 -20px", padding: "10px 20px calc(16px + env(safe-area-inset-bottom))", backgroundColor: "#fff" }}>

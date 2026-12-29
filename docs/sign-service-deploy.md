@@ -31,7 +31,7 @@ gcloud run deploy sign-recognizer \
 
 - `--allow-unauthenticated` only opens the URL. Every `/recognize` call still needs the Bearer token, and `/health` returns no private data.
 - `--min-instances 0` keeps it within the free tier. The first request after idle takes about 5–10 s (cold start); later ones take under 1 s. Use `--min-instances 1` if that first reading feels too slow (this has a small monthly cost).
-- Check it: `curl https://sign-recognizer-xxxx.a.run.app/health` should show 16 signs.
+- Check it: `curl https://sign-recognizer-xxxx.a.run.app/health` should show 15 signs.
 
 **Alternative (free, no card):** a Hugging Face Space with the Docker SDK. Upload the contents of `services/sign-recognizer/` and add `SIGN_SERVICE_TOKEN` as a Space secret. The URL is `https://<user>-<space>.hf.space`.
 
@@ -74,7 +74,7 @@ On Linux, MediaPipe needs `libegl1 libgles2` (`sudo apt install libegl1 libgles2
 - **Teach with phone**: the phone's front camera; hand points are found on the phone itself, 10 examples per recording.
 - Record each sign 2–3 times with small changes in angle and distance. A sign works as soon as it has 1 example; aim for 15+.
 - Examples live in Convex (`sign_classes`, `sign_samples`) and are sent with every recognition, so **new signs never need retraining or a redeploy**.
-- Until any sign is added, the service uses its 16 built-in starter signs. "Load the 16 starter signs" copies them into the list so you can add examples to them.
+- Until any sign is added, the service uses its 15 built-in starter signs. "Load the 15 starter signs" copies them into the list so you can add examples to them.
 - The teddy only says a sign at 15% confidence or more; otherwise it says "Sorry, I couldn't read that sign. Please try again."
 
 Training a neural network in Colab is a later step, worth doing once the signs have about 30+ examples each. The examples collected now are its training data.

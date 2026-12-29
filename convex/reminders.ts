@@ -2,10 +2,13 @@ import { query, mutation, internalMutation, type MutationCtx } from "./_generate
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
+import { isMedicine } from "./alertRules";
 import { notifyPhones } from "./push";
 import { MAX_PENDING_AGE_MS, queueSpeech } from "./speaker";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_TITLE = 100;
+export const MAX_ACTIVE = 100;
 
 export const getReminders = query({
   args: { type: v.optional(v.string()) },
@@ -30,6 +33,7 @@ const reminderFields = {
 function checked<T extends { title: string; fireAt: number; repeatDaily?: boolean }>(args: T): T {
   const title = args.title.trim();
   if (!title) throw new Error("Reminder needs a title");
+  if (title.length > MAX_TITLE) throw new Error(`Keep the title under ${MAX_TITLE} letters`);
   let fireAt = args.fireAt;
   const now = Date.now();
   if (fireAt <= now) {
@@ -48,6 +52,8 @@ export const addReminder = mutation({
   args: reminderFields,
   handler: async (ctx, args) => {
     const fields = checked(args);
+    const active = await ctx.db.query("reminders").withIndex("by_isActive", (q) => q.eq("isActive", true)).take(MAX_ACTIVE);
+    if (active.length >= MAX_ACTIVE) throw new Error(`There are already ${MAX_ACTIVE} reminders. Delete some first.`);
     const reminderId = await ctx.db.insert("reminders", { ...fields, isActive: true });
     await schedule(ctx, reminderId, fields.fireAt);
     return reminderId;
@@ -90,6 +96,7 @@ export const fire = internalMutation({
       message,
       timestamp: Date.now(),
       resolved: false,
+      medicine: isMedicine(reminder) ? reminder.title : undefined,
     });
     const commandId = await queueSpeech(ctx, { text: message, reminderId: reminder._id });
     await ctx.scheduler.runAfter(MAX_PENDING_AGE_MS, internal.reminders.checkSaid, { reminderId: reminder._id, commandId });

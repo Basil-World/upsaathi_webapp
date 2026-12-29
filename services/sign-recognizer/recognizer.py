@@ -7,7 +7,7 @@ Each sign has one or more examples: 21 MediaPipe landmarks in the normalized ima
 coordinates of the camera that recorded it (plus that image's width/height). The
 app stores the examples in Convex and sends them with every request, so a newly
 taught sign is recognised immediately, without retraining or redeploying.
-signs.json (the 16 signs recorded with the sign_to_speech browser webcam) is the
+signs.json (the 15 signs recorded with the sign_to_speech browser webcam) is the
 fallback when a request carries no signs.
 
 A photo's distance to a sign is the mean of its closest examples (up to K_NEAREST).

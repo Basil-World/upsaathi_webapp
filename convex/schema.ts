@@ -24,7 +24,7 @@ export default defineSchema({
     scheduledJobId: v.optional(v.id("_scheduled_functions")),
     lastFiredAt: v.optional(v.number()),
     missedAt: v.optional(v.number()), // the last time, when the teddy could not say it
-  }),
+  }).index("by_isActive", ["isActive"]),
   alerts: defineTable({
     type: v.string(), // e.g., 'cry_detection'
     message: v.string(), // e.g., 'Baby is crying!'
@@ -42,7 +42,9 @@ export default defineSchema({
     test: v.optional(v.boolean()), // simulated by the /status dashboard
     // What a caregiver found when they checked: a key of OUTCOMES in alertRules.ts
     outcome: v.optional(v.string()),
+    outcomeAt: v.optional(v.number()), // when that was answered or last changed
     note: v.optional(v.string()),
+    medicine: v.optional(v.string()), // set on a medicine reminder: what to give
   })
     .index("by_resolved", ["resolved"])
     .index("by_type", ["type"])
