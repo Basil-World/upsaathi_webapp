@@ -50,6 +50,7 @@ export default defineSchema({
     audioStorageId: v.optional(v.id("_storage")),
     // 'generating' (TTS running) -> 'pending' (WAV stored, waiting for the teddy)
     // -> 'sent' (teddy fetched it) ; or 'failed' (see error) / 'expired' (never fetched)
+    // / 'cancelled' (story paused or closed)
     status: v.string(),
     error: v.optional(v.string()),
     timestamp: v.number(),
@@ -152,6 +153,15 @@ export default defineSchema({
   // One row: the child the app is about. There is no login yet, so anyone with the app's
   // link can read it: keep it to a name and an age.
   child_profile: defineTable({ name: v.string(), age: v.optional(v.number()) }),
+  // Results of the games (play.ts). `item` is a move, "sound:word", or a story id.
+  play_records: defineTable({
+    game: v.union(v.literal("move"), v.literal("speech"), v.literal("story")),
+    item: v.string(),
+    result: v.union(v.literal("done"), v.literal("tried"), v.literal("skipped")), // the parent decides
+    level: v.optional(v.number()),
+    amount: v.optional(v.number()), // steps, pushes or seconds
+    easier: v.optional(v.boolean()), // done the easier way
+  }),
   // Latest GPS position per teddy (POST /api/location); no history is kept
   device_locations: defineTable({
     deviceId: v.string(), // e.g., 'teddy-esp32'

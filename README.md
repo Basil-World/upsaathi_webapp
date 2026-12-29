@@ -15,7 +15,7 @@ them. Parents see everything in the app.
 | Phone notifications | Tells the phone about cries and falls, also while the app is closed. Turn on per phone; on iPhone, add the app to the Home Screen first | `/profile` |
 | Weekly report | Cries and falls of the last 7 days, when crying happens, and whether the teddy was offline | `/`, `/report` |
 | Profile | The child's name and age, emergency contact and notifications for this phone | `/profile` |
-| Play | Movement games, speech practice and bedtime stories (being built) | `/play` |
+| Play | Move with Penguin, speech practice, bedtime stories (read by the teddy or the phone) and progress | `/play` |
 | Reminders | Scheduled messages the teddy says out loud (Google text-to-speech) | `/reminders` |
 | Sign to speech | Custom signs taught for one child, recognised from hand points and spoken | `/teddy-sign`, `/teddy-sign/signs` |
 | Devices | Which parts of the teddy are online, with a Test button for each | `/devices` |

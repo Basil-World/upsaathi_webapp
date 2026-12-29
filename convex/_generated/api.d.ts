@@ -19,6 +19,7 @@ import type * as health from "../health.js";
 import type * as heartbeats from "../heartbeats.js";
 import type * as http from "../http.js";
 import type * as location from "../location.js";
+import type * as play from "../play.js";
 import type * as push from "../push.js";
 import type * as pushNode from "../pushNode.js";
 import type * as reminders from "../reminders.js";
@@ -29,6 +30,8 @@ import type * as signClassifier from "../signClassifier.js";
 import type * as signTemplates from "../signTemplates.js";
 import type * as signs from "../signs.js";
 import type * as speaker from "../speaker.js";
+import type * as stories from "../stories.js";
+import type * as storyData from "../storyData.js";
 
 import type {
   ApiFromModules,
@@ -48,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   heartbeats: typeof heartbeats;
   http: typeof http;
   location: typeof location;
+  play: typeof play;
   push: typeof push;
   pushNode: typeof pushNode;
   reminders: typeof reminders;
@@ -58,6 +62,8 @@ declare const fullApi: ApiFromModules<{
   signTemplates: typeof signTemplates;
   signs: typeof signs;
   speaker: typeof speaker;
+  stories: typeof stories;
+  storyData: typeof storyData;
 }>;
 
 /**
