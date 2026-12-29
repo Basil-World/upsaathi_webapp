@@ -125,7 +125,10 @@ export const getForDelivery = internalQuery({
 export const markAudioReady = internalMutation({
   args: { id: v.id("hardware_commands"), storageId: v.id("_storage") },
   handler: async (ctx, args) => {
-    if (!(await ctx.db.get(args.id))) throw new Error("Command was cancelled");
+    if ((await ctx.db.get(args.id))?.status !== "generating") {
+      await ctx.storage.delete(args.storageId); // cancelled while the speech was being made
+      return;
+    }
     const url = await ctx.storage.getUrl(args.storageId);
     if (!url) throw new Error("Stored WAV has no URL");
     await ctx.db.patch(args.id, { status: "pending", audioStorageId: args.storageId, audio_url: url });

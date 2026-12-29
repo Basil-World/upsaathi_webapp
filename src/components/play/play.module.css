@@ -1,0 +1,57 @@
+/* The look of the games: from the hardware team's "Move with Penguin". */
+.world {
+  min-height: 100dvh;
+  color: #12355b;
+  background: linear-gradient(#fff3d6, #fff8e7 45%, #eef4fd);
+}
+.world h1, .world h2 { color: inherit; margin: 0; line-height: 1.2; }
+.world p { color: inherit; margin: 0; }
+.speech { background: linear-gradient(#ffe6dc, #fff6ef 50%, #eef4fd); }
+.night { color: #fff; background: linear-gradient(#141b4d, #2c2f77 55%, #4b3f8f); }
+
+.page { padding: 20px 18px 120px; display: flex; flex-direction: column; gap: 14px; }
+
+/* Full screen while playing: covers the menu, but not the alert banner */
+.overlay { position: fixed; inset: 0; z-index: 2000; overflow-y: auto; }
+.stage {
+  max-width: 480px; min-height: 100dvh; margin: 0 auto; padding: 18px 18px 28px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+
+.card { background: #fff; color: #12355b; border-radius: 24px; padding: 16px; box-shadow: 0 4px 14px rgba(30, 80, 160, 0.1); }
+.night .card { background: rgba(255, 255, 255, 0.12); color: #fff; box-shadow: none; }
+
+.button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 54px; padding: 12px 18px;
+  border: none; border-radius: 99px; font: inherit; font-size: 1.15rem; font-weight: 800; text-decoration: none;
+  color: #fff; background: #1f6fd1; box-shadow: 0 6px 0 #14509e; margin-bottom: 6px; cursor: pointer;
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.button:active { transform: translateY(5px); box-shadow: 0 1px 0 #14509e; }
+.button:disabled { opacity: 0.55; }
+.yellow { color: #12355b; background: #ffc83d; box-shadow: 0 6px 0 #e0a400; }
+.yellow:active { box-shadow: 0 1px 0 #e0a400; }
+.green { background: #15803d; box-shadow: 0 6px 0 #0e5c2b; }
+.green:active { box-shadow: 0 1px 0 #0e5c2b; }
+.coral { background: #c93f24; box-shadow: 0 6px 0 #962c17; }
+.coral:active { box-shadow: 0 1px 0 #962c17; }
+.plain { color: #1a5fb4; background: #fff; box-shadow: 0 0 0 2px #cfe3f7 inset; margin-bottom: 0; }
+.plain:active { box-shadow: 0 0 0 2px #cfe3f7 inset; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 15px;
+  border: none; border-radius: 99px; font: inherit; font-size: 0.95rem; font-weight: 700; text-decoration: none;
+  color: #12355b; background: #fff; box-shadow: 0 2px 8px rgba(30, 80, 160, 0.12); cursor: pointer; white-space: nowrap;
+}
+.night .pill { color: #fff; background: rgba(255, 255, 255, 0.16); box-shadow: none; }
+
+.bob { animation: bob 3.2s ease-in-out infinite; }
+.cheer { animation: cheer 0.7s ease-in-out 3; }
+.pop { animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes bob { 50% { transform: translateY(-6px) rotate(1deg); } }
+@keyframes cheer { 50% { transform: translateY(-20px) rotate(-3deg); } }
+@keyframes pop { from { transform: scale(0.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .bob, .cheer, .pop { animation: none; }
+}
