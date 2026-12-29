@@ -16,7 +16,7 @@ export function TopIcons() {
       <Link href="/alerts" aria-label={unchecked ? `Notifications, ${unchecked} not checked` : "Notifications"} style={iconStyle}>
         <Bell size={20} />
         {unchecked > 0 && (
-          <span aria-hidden style={{ position: "absolute", top: "-5px", right: "-5px", minWidth: "20px", height: "20px", padding: "0 5px", borderRadius: "10px", backgroundColor: colors.danger, color: "#fff", fontSize: "0.7rem", fontWeight: 700, lineHeight: "20px", textAlign: "center" }}>
+          <span aria-hidden style={{ position: "absolute", top: "-5px", right: "-5px", minWidth: "20px", height: "20px", padding: "0 5px", borderRadius: "10px", backgroundColor: colors.danger, color: "#fff", fontSize: "0.82rem", fontWeight: 700, lineHeight: "20px", textAlign: "center" }}>
             {unchecked > 9 ? "9+" : unchecked}
           </span>
         )}

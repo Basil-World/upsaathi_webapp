@@ -5,18 +5,21 @@ import { useMutation, useQuery } from "convex/react";
 import { Camera, Loader2, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { PageHeader, Screen, cardStyle, inputStyle } from "@/components/ui";
+import { PageHeader, Screen, colors, listCardStyle, inputStyle } from "@/components/ui";
 
 // Examples a sign needs before it is recognised reliably
 const GOOD_EXAMPLES = 15;
 const MIN_EXAMPLES = 5;
 
-const card = cardStyle;
+const card = listCardStyle;
 const input = inputStyle;
 const smallButton = (color: string): React.CSSProperties => ({
-  display: "inline-flex", alignItems: "center", gap: "6px", padding: "8px 12px", borderRadius: "12px",
-  border: "none", backgroundColor: color, color: "#fff", fontSize: "0.85rem", fontWeight: 600, cursor: "pointer",
+  display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px", minHeight: "44px", padding: "8px 12px", borderRadius: "999px",
+  border: "none", backgroundColor: color, color: "#fff", fontSize: "0.92rem", fontWeight: 600, fontFamily: "inherit", cursor: "pointer",
 });
+
+// Buttons side by side, always the same width; one alone fills the row
+const buttonRow: React.CSSProperties = { display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0, 1fr)", gap: "8px" };
 
 function errorText(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
@@ -35,6 +38,7 @@ export default function SignsPage() {
   const importStarter = useMutation(api.signs.importStarterSigns);
   const requestCapture = useMutation(api.signCamera.requestCapture);
 
+  const [open, setOpen] = useState<{ id: Id<"sign_classes">; part: "teach" | "more" } | null>(null);
   const [name, setName] = useState("");
   const [speak, setSpeak] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -90,8 +94,8 @@ export default function SignsPage() {
       >
         <div style={{ fontWeight: 600, color: "var(--text-main)" }}>New sign</div>
         <input style={input} placeholder="Sign name, e.g. Water" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-        <input style={input} placeholder="Teddy says, e.g. I want water (optional)" value={speak} maxLength={200} onChange={(e) => setSpeak(e.target.value)} />
-        <button type="submit" disabled={busy || !name.trim()} style={{ ...smallButton("#4F46E5"), justifyContent: "center", padding: "12px", opacity: busy || !name.trim() ? 0.5 : 1 }}>
+        <input style={input} placeholder="Teddy says (optional)" value={speak} maxLength={200} onChange={(e) => setSpeak(e.target.value)} />
+        <button type="submit" disabled={busy || !name.trim()} style={{ ...smallButton("#005999"), padding: "12px", opacity: busy || !name.trim() ? 0.5 : 1 }}>
           <Plus size={18} /> Add sign
         </button>
       </form>
@@ -101,14 +105,16 @@ export default function SignsPage() {
       ) : signs.length === 0 ? (
         <div style={{ ...card, textAlign: "center", color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: "12px", alignItems: "center" }}>
           No signs yet. Until you add some, the teddy uses its 16 built-in starter signs.
-          <button disabled={busy} onClick={() => void run(() => importStarter({}))} style={smallButton("#0EA5E9")}>
+          <button disabled={busy} onClick={() => void run(() => importStarter({}))} style={smallButton("#0369A1")}>
             Load the 16 starter signs here to add examples to them
           </button>
         </div>
       ) : (
         signs.map((s) => {
           const teaching = teachingId === s._id;
-          const colour = s.sampleCount >= GOOD_EXAMPLES ? "#16A34A" : s.sampleCount >= MIN_EXAMPLES ? "#F59E0B" : "#DC2626";
+          const part = open?.id === s._id ? open.part : null;
+          const toggle = (to: "teach" | "more") => setOpen(part === to ? null : { id: s._id, part: to });
+          const colour = s.sampleCount >= GOOD_EXAMPLES ? "#15803D" : s.sampleCount >= MIN_EXAMPLES ? "#9A4006" : "#B91C1C";
           const lastTeach = latestTeach?.teachSignId === s._id ? latestTeach : undefined;
           return (
             <div key={s._id} style={{ ...card, display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -127,39 +133,46 @@ export default function SignsPage() {
                       }}
                     >
                       <input style={{ ...input, padding: "8px" }} value={editSpeak} maxLength={200} onChange={(e) => setEditSpeak(e.target.value)} autoFocus />
-                      <button type="submit" style={smallButton("#4F46E5")}>Save</button>
+                      <button type="submit" style={smallButton("#005999")}>Save</button>
                     </form>
                   ) : (
                     <button
                       onClick={() => { setEditing(s._id); setEditSpeak(s.speak); }}
-                      style={{ background: "none", border: "none", padding: 0, marginTop: "2px", color: "var(--text-secondary)", fontSize: "0.85rem", cursor: "pointer", textAlign: "left" }}
+                      style={{ background: "none", border: "none", padding: 0, minHeight: "44px", color: "var(--text-secondary)", fontSize: "0.85rem", cursor: "pointer", textAlign: "left" }}
                     >
                       Teddy says: “{s.speak}” ✎
                     </button>
                   )}
                 </div>
-                <span style={{ flexShrink: 0, fontSize: "0.8rem", fontWeight: 700, color: colour }}>
+                <span style={{ flexShrink: 0, fontSize: "0.82rem", fontWeight: 700, color: colour }}>
                   {s.sampleCount} example{s.sampleCount === 1 ? "" : "s"}
                 </span>
               </div>
 
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              <div style={buttonRow}>
+                <button aria-expanded={part === "teach"} onClick={() => toggle("teach")} style={smallButton("#005999")}>
+                  {teaching ? <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /> : <Plus size={16} />} {teaching ? "Recording…" : "Teach"}
+                </button>
+                <button aria-expanded={part === "more"} onClick={() => toggle("more")} style={{ ...smallButton("rgba(0,89,153,0.1)"), color: colors.primary }}>More</button>
+              </div>
+              {part === "teach" && <div style={buttonRow}>
                 <button
                   disabled={busy || teachingId !== undefined}
                   onClick={() => void run(() => requestCapture({ teachSignId: s._id }))}
-                  style={{ ...smallButton("#4F46E5"), opacity: busy || teachingId !== undefined ? 0.5 : 1 }}
+                  style={{ ...smallButton("#005999"), opacity: busy || teachingId !== undefined ? 0.5 : 1 }}
                 >
-                  {teaching ? <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} /> : <Camera size={16} />}
-                  {teaching ? "Teddy is recording…" : "Teach with teddy"}
+                  <Camera size={16} /> With teddy
                 </button>
-                <button disabled={busy} onClick={() => setPhoneSign({ id: s._id, name: s.name })} style={smallButton("#0EA5E9")}>
-                  <Smartphone size={16} /> Teach with phone
+                <button disabled={busy} onClick={() => setPhoneSign({ id: s._id, name: s.name })} style={smallButton("#0369A1")}>
+                  <Smartphone size={16} /> With phone
                 </button>
+              </div>}
+              {part === "more" && <div style={buttonRow}>
                 {s.sampleCount > 0 && (
                   <button
                     disabled={busy}
                     onClick={() => { if (confirm(`Remove all examples of "${s.name}"?`)) void run(() => clearSamples({ signId: s._id })); }}
-                    style={smallButton("#94A3B8")}
+                    style={smallButton("#475569")}
                   >
                     Reset examples
                   </button>
@@ -167,12 +180,11 @@ export default function SignsPage() {
                 <button
                   disabled={busy}
                   onClick={() => { if (confirm(`Delete the sign "${s.name}"?`)) void run(() => deleteSign({ signId: s._id })); }}
-                  style={smallButton("#DC2626")}
-                  aria-label={`Delete ${s.name}`}
+                  style={smallButton("#B91C1C")}
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={16} /> Delete sign
                 </button>
-              </div>
+              </div>}
 
               {lastTeach && (
                 <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
@@ -302,7 +314,7 @@ function PhoneTeacher({ sign, onClose }: { sign: { id: Id<"sign_classes">; name:
       <button
         onClick={() => void record()}
         disabled={recording || !handVisible}
-        style={{ ...smallButton("#16A34A"), justifyContent: "center", padding: "16px", fontSize: "1.05rem", opacity: recording || !handVisible ? 0.5 : 1 }}
+        style={{ ...smallButton("#15803D"), padding: "16px", fontSize: "1.05rem", opacity: recording || !handVisible ? 0.5 : 1 }}
       >
         {recording ? <Loader2 size={20} style={{ animation: "spin 1s linear infinite" }} /> : <Camera size={20} />}
         {recording ? "Hold still…" : handVisible ? "Record examples" : "No hand in view"}

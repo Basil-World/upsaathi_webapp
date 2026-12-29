@@ -40,7 +40,7 @@ function Row(props: {
         <div style={{ color: colors.primary, display: "flex", flexShrink: 0 }}>{props.icon}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 600, color: "var(--text-main)" }}>{props.name}</div>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "0.82rem", color: "var(--text-secondary)" }}>
             <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: DOT[props.state], flexShrink: 0 }} />
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{props.status}</span>
           </div>
@@ -52,7 +52,7 @@ function Row(props: {
         )}
       </div>
       {r && (
-        <div style={{ marginTop: "8px", marginLeft: "34px", fontSize: "0.8rem", color: r.ok === undefined ? "var(--text-secondary)" : r.ok ? colors.success : colors.danger }}>
+        <div style={{ marginTop: "8px", marginLeft: "34px", fontSize: "0.82rem", color: r.ok === undefined ? "var(--text-secondary)" : r.ok ? colors.success : colors.danger }}>
           {r.text}
         </div>
       )}
@@ -149,7 +149,7 @@ export default function DevicesPage() {
   const sensorTest = (kind: "cry" | "fall") =>
     run(kind, async () => {
       const r = await testSensorEndpoint({ kind });
-      return { text: r.ok ? "✓ Alert received" : r.detail, ok: r.ok };
+      return { text: r.ok ? "✓ The alert service works. This doesn't test the teddy's own sensor." : r.detail, ok: r.ok };
     });
 
   // "Set up" only means the address and token are saved in Convex. It shows green
@@ -175,10 +175,17 @@ export default function DevicesPage() {
       <PageHeader title="Devices" tab right={<TopIcons />} />
 
       <div style={{ ...cardStyle, padding: "4px 16px" }}>
-        <div style={{ padding: "12px 0", fontWeight: 700, color: loading ? colors.muted : problems === 0 ? colors.success : "#B45309" }}>
+        <div style={{ padding: "12px 0", fontWeight: 700, color: loading ? colors.muted : problems === 0 ? colors.success : "#9A4006" }}>
           {loading ? "Checking…" : problems === 0 ? "All connected" : `${problems} need${problems === 1 ? "s" : ""} attention`}
         </div>
 
+        {(teddyState === "fail" || (teddyState === "idle" && !loading)) && (
+          <ol style={{ margin: "0 0 12px", padding: "12px 14px 12px 32px", borderRadius: "14px", backgroundColor: colors.warningSoft, color: "#78350F", fontSize: "0.9rem" }}>
+            <li>Check that the teddy is switched on and charged.</li>
+            <li>Check that your home Wi-Fi works.</li>
+            <li>Move the teddy closer to the router and wait a minute.</li>
+          </ol>
+        )}
         <Row
           icon={<Volume2 size={22} />}
           name="Speaker"

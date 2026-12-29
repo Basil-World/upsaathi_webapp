@@ -12,7 +12,7 @@ const post = (t: ReturnType<typeof convexTest>, kind: "cry" | "fall", body: obje
   t.fetch(`/api/${kind}-detected`, { method: "POST", body: JSON.stringify(body) });
 // What was queued for sending. The timers are fake, so nothing is really sent.
 const queued = (t: ReturnType<typeof convexTest>) =>
-  t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).map((job) => job.args[0]));
+  t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.startsWith("pushNode")).map((job) => job.args[0]));
 
 beforeEach(() => {
   vi.useFakeTimers();

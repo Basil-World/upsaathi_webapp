@@ -25,7 +25,7 @@ async function show({ title = "Upsaathi", body = "", url = "/", tag, timestamp =
     icon: "/icons/icon-192.png",
     tag, // a newer alert of the same kind replaces the old one...
     renotify: Boolean(tag), // ...and still makes a sound
-    requireInteraction: tag !== "test", // stays until someone reacts, where supported
+    requireInteraction: APP_ALERTS.includes(tag), // stays until someone reacts, where supported
     vibrate: [300, 100, 300, 100, 300],
     timestamp,
     data: { url },

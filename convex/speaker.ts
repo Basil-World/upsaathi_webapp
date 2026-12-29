@@ -20,7 +20,7 @@ export const MAX_SPEECH_CHARS = 500;
 const SAMPLE_RATE = 16000; // 16 kHz mono 16-bit: small files, easy for the ESP32 I2S DAC
 // A reminder the teddy couldn't fetch in time (offline, unplugged) is dropped
 // rather than played late in a burst when it reconnects.
-const MAX_PENDING_AGE_MS = 15 * 60 * 1000;
+export const MAX_PENDING_AGE_MS = 15 * 60 * 1000;
 
 export async function queueSpeech(
   ctx: MutationCtx,

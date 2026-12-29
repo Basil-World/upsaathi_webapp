@@ -1,8 +1,8 @@
 import { internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 
-// Phone notifications (Web Push) for cries and falls, delivered with the app closed.
+// Phone notifications (Web Push) for cries, falls, missed reminders and an offline teddy, delivered with the app closed.
 // This file keeps the list of phones; pushNode.ts does the sending.
 
 const MAX_PHONES = 50;
@@ -78,10 +78,20 @@ export const sendTest = mutation({
   },
 });
 
-/** Called when a new cry or fall is recorded, never for repeats of the same one. */
-export async function notifyPhones(ctx: MutationCtx, kind: "cry_detection" | "fall_detection", timestamp: number) {
+export const pushKind = v.union(
+  v.literal("cry_detection"),
+  v.literal("fall_detection"),
+  v.literal("fall_unanswered"), // the same fall again: nobody has checked yet
+  v.literal("teddy_offline"),
+  v.literal("teddy_online"),
+  v.literal("reminder_missed"),
+  v.literal("test"),
+);
+
+/** Tells every phone. `detail` is shown after the message, e.g. which reminder was missed. */
+export async function notifyPhones(ctx: MutationCtx, kind: Exclude<Infer<typeof pushKind>, "test">, timestamp: number, detail?: string) {
   if ((await ctx.db.query("push_subscriptions").first()) === null) return;
-  await ctx.scheduler.runAfter(0, internal.pushNode.send, { kind, timestamp });
+  await ctx.scheduler.runAfter(0, internal.pushNode.send, { kind, timestamp, detail });
 }
 
 // ── used by pushNode.ts ──

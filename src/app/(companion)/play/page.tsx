@@ -15,7 +15,7 @@ export default function PlayPage() {
   const child = useQuery(api.childProfile.get);
   const week = stars(thisWeek(records ?? [], now));
   const cards = [
-    { href: "/play/move", icon: "🐻", title: "Move with Penguin", text: records ? `${movesDoneToday(records, now)} of ${DAILY_GOAL} moves done today` : "Short movement games", go: "Play", bg: "linear-gradient(120deg, #1F6FD1, #1A5FB4)" },
+    { href: "/play/move", icon: "🐻", title: "Move with Penguin", text: records ? `${movesDoneToday(records, now)} of ${DAILY_GOAL} moves done today` : "Short movement games", go: "Play", bg: "linear-gradient(120deg, #1F6FD1, #005999)" },
     { href: "/play/speech", icon: "🗣️", title: "Speak with Penguin", text: "Practise sounds and words", go: "Practise", bg: "linear-gradient(120deg, #C93F24, #B8325C)" },
     { href: "/play/stories", icon: "🌙", title: "Bedtime stories", text: "A calm story, read aloud", go: "Read", bg: "linear-gradient(120deg, #1E2566, #5A46A0)" },
   ];

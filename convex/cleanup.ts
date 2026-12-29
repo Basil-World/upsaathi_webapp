@@ -52,3 +52,22 @@ export const deleteOldFiles = internalMutation({
     return { photos, audio };
   },
 });
+
+const REMINDER_ALERT_MS = 24 * 60 * 60 * 1000;
+const ALERT_BATCH = 200;
+
+// A reminder is over soon after it was said, so its notification must not pile up on top of
+// cries and falls. Those stay until someone has checked.
+export const clearOldReminderAlerts = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const old = await ctx.db
+      .query("alerts")
+      .withIndex("by_type_and_resolved", (q) => q.eq("type", "reminder").eq("resolved", false).lt("_creationTime", now - REMINDER_ALERT_MS))
+      .take(ALERT_BATCH);
+    for (const alert of old) await ctx.db.patch(alert._id, { resolved: true, resolvedAt: now });
+    if (old.length === ALERT_BATCH) await ctx.scheduler.runAfter(0, internal.cleanup.clearOldReminderAlerts, {});
+    return old.length;
+  },
+});

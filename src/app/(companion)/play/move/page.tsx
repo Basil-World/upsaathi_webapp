@@ -48,11 +48,11 @@ export default function MovePage() {
         <Meter value={done} max={DAILY_GOAL} track="rgba(255,255,255,0.3)" />
       </div>
 
-      <div role="group" aria-label="Kind of move" style={{ display: "flex", gap: "12px", overflowX: "auto", margin: "0 -18px", padding: "2px 18px 6px" }}>
+      <div role="group" aria-label="Kind of move" style={{ display: "flex", gap: "12px", overflowX: "auto", scrollbarWidth: "none", margin: "0 -18px", padding: "2px 18px 6px" }}>
         {[{ id: null, name: "All", icon: "⭐", color: "#fff" }, ...CATEGORIES].map((c) => {
           const on = category === c.id;
           return (
-            <button key={c.name} type="button" aria-pressed={on} onClick={() => setCategory(c.id)} style={{ font: "inherit", fontSize: "0.85rem", fontWeight: 700, color: on ? "#1A5FB4" : "inherit", background: "none", border: "none", cursor: "pointer", flexShrink: 0, minWidth: "64px", maxWidth: "80px", lineHeight: 1.1 }}>
+            <button key={c.name} type="button" aria-pressed={on} onClick={() => setCategory(c.id)} style={{ font: "inherit", fontSize: "0.85rem", fontWeight: 700, color: on ? "#005999" : "inherit", background: "none", border: "none", cursor: "pointer", flexShrink: 0, minWidth: "64px", maxWidth: "80px", lineHeight: 1.1 }}>
               <span aria-hidden style={{ display: "grid", placeItems: "center", width: "60px", height: "60px", margin: "0 auto 5px", borderRadius: "20px", fontSize: "1.8rem", background: on ? "#1F6FD1" : c.color }}>{c.icon}</span>
               {c.name}
             </button>
@@ -69,7 +69,7 @@ export default function MovePage() {
             <span style={{ flex: 1, minWidth: 0, lineHeight: 1.25 }}>
               <span style={{ display: "block", fontWeight: 800, fontSize: "1.1rem" }}>{m.title}</span>
               <span style={{ display: "block", fontSize: "0.9rem" }}>{m.levels[level].text}</span>
-              {needs.length > 0 && <span style={{ display: "block", fontSize: "0.8rem", color: "#92400E" }}>You need: {needs.map((n) => n[0].toLowerCase() + n.slice(1)).join(", ")}</span>}
+              {needs.length > 0 && <span style={{ display: "block", fontSize: "0.82rem", color: "#92400E" }}>You need: {needs.map((n) => n[0].toLowerCase() + n.slice(1)).join(", ")}</span>}
               {records && readyForNext(records, m, level) && <span style={{ display: "block", fontSize: "0.85rem", fontWeight: 700, color: "#15803D" }}>Ready for a harder level?</span>}
             </span>
             <span aria-hidden style={{ fontSize: "1.4rem", color: "#1F6FD1" }}>›</span>

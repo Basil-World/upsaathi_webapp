@@ -1,7 +1,8 @@
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
-import { repeatWindowMs } from "./alertRules";
+import { outcomeOf, repeatWindowMs } from "./alertRules";
 import { notifyPhones } from "./push";
 
 const withoutTests = (alerts: Doc<"alerts">[]) => alerts.filter((a) => !a.test);
@@ -73,9 +74,26 @@ async function recordDetection(ctx: MutationCtx, type: "cry_detection" | "fall_d
     }
   }
   const id = await ctx.db.insert("alerts", { type, ...detection, timestamp: now, lastDetectedAt: now, count: 1, resolved: false });
-  if (!detection.test) await notifyPhones(ctx, type, now);
+  if (!detection.test) {
+    await notifyPhones(ctx, type, now);
+    if (type === "fall_detection") await ctx.scheduler.runAfter(FALL_REPEAT_MS[0], internal.alerts.repeatFall, { id, attempt: 0 });
+  }
   return { id, merged: false };
 }
+
+// A fall nobody has checked is sent to the phones again, 2 and then 5 minutes later
+const FALL_REPEAT_MS = [2 * 60 * 1000, 5 * 60 * 1000];
+
+export const repeatFall = internalMutation({
+  args: { id: v.id("alerts"), attempt: v.number() },
+  handler: async (ctx, { id, attempt }) => {
+    const alert = await ctx.db.get(id);
+    if (!alert || alert.resolved) return;
+    await notifyPhones(ctx, "fall_unanswered", alert.timestamp);
+    const next = FALL_REPEAT_MS[attempt + 1];
+    if (next !== undefined) await ctx.scheduler.runAfter(next, internal.alerts.repeatFall, { id, attempt: attempt + 1 });
+  },
+});
 
 // Called by POST /api/cry-detected.
 export const recordCry = internalMutation({
@@ -106,7 +124,22 @@ export const resolveAlert = mutation({
   },
 });
 
-// "I've checked on the baby": resolves every open alert of one type in a
+const MAX_NOTE_CHARS = 200;
+
+/** The caregiver's answer to "What happened?". Also marks the alert as checked. */
+export const setOutcome = mutation({
+  args: { id: v.id("alerts"), outcome: v.string(), note: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const alert = await ctx.db.get(args.id);
+    if (!alert) throw new Error("That alert no longer exists");
+    if (!outcomeOf(alert.type, args.outcome)) throw new Error("Unknown answer");
+    const note = args.note?.trim() || undefined;
+    if (note && note.length > MAX_NOTE_CHARS) throw new Error(`Keep the note under ${MAX_NOTE_CHARS} characters`);
+    await ctx.db.patch(args.id, { outcome: args.outcome, note, resolved: true, resolvedAt: alert.resolvedAt ?? Date.now() });
+  },
+});
+
+// "I've checked on my child": resolves every open alert of one type in a
 // single transaction, so the page can't race against half-resolved alerts.
 export const resolveAllOfType = mutation({
   args: { type: v.string() },

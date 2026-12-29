@@ -1,7 +1,6 @@
 import type { MutationCtx } from "./_generated/server";
-
-/** The teddy board that hears cries and feels falls. */
-export const TEDDY_DEVICE_ID = "teddy-esp32";
+import { notifyPhones } from "./push";
+import { TEDDY_DEVICE_ID } from "./teddyId";
 
 const HOUR_MS = 60 * 60 * 1000;
 const hourOf = (ms: number) => Math.floor(ms / HOUR_MS) * HOUR_MS;
@@ -18,7 +17,8 @@ export async function upsertHeartbeat(
   const fields = { ...args, lastSeen: now };
   if (args.deviceId === TEDDY_DEVICE_ID) await recordOnlineHour(ctx, args.deviceId, hourOf(now));
   if (existing) {
-    await ctx.db.patch(existing._id, fields);
+    if (existing.offlineNotifiedAt !== undefined) await notifyPhones(ctx, "teddy_online", now);
+    await ctx.db.patch(existing._id, { ...fields, offlineNotifiedAt: undefined });
   } else {
     await ctx.db.insert("device_heartbeats", fields);
   }

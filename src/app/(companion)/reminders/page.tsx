@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ChevronDown, Plus, Repeat, Trash2 } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
 import { REMINDER_TYPES, ReminderSheet, chipStyle } from "@/components/ReminderSheet";
@@ -19,8 +19,8 @@ export default function RemindersPage() {
   const reminders = useQuery(api.reminders.getReminders, {});
   const teddy = teddyStatus(useQuery(api.health.getSystemStatus)?.devices, now).status;
   const [type, setType] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const close = useCallback(() => setAdding(false), []);
+  const [sheet, setSheet] = useState<Reminder | "new" | null>(null);
+  const close = useCallback(() => setSheet(null), []);
 
   const { next } = splitReminders(reminders ?? [], now);
   const { days, done } = splitReminders((reminders ?? []).filter((r) => !type || r.type === type), now);
@@ -30,7 +30,7 @@ export default function RemindersPage() {
       <PageHeader title="Reminders" tab right={<TopIcons />} />
 
       {next && <NextCard reminder={next} now={now} teddyOff={teddy === "offline" || teddy === "never"} />}
-      <button onClick={() => setAdding(true)} style={buttonStyle("primary", { full: true })}><Plus size={20} /> Add reminder</button>
+      <button onClick={() => setSheet("new")} style={buttonStyle("primary", { full: true })}><Plus size={20} /> Add reminder</button>
 
       {reminders && reminders.length > 0 && (
         <div role="group" aria-label="Kind of reminder" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", margin: "0 -20px", padding: "0 20px" }}>
@@ -50,20 +50,20 @@ export default function RemindersPage() {
         days.map((day) => (
           <section key={day.label}>
             <h2 style={{ margin: "4px 2px 8px", fontSize: "1.05rem" }}>{day.label}</h2>
-            <List>{day.items.map((r) => <Row key={r._id} reminder={r} time={clock(r.fireAt)} />)}</List>
+            <List>{day.items.map((r) => <Row key={r._id} reminder={r} now={now} time={clock(r.fireAt)} onEdit={setSheet} />)}</List>
           </section>
         ))
       )}
 
-      {done.length > 0 && <Done items={done} now={now} />}
-      {adding && <ReminderSheet onClose={close} />}
+      {done.length > 0 && <Done items={done} now={now} onEdit={setSheet} />}
+      {sheet && <ReminderSheet reminder={sheet === "new" ? undefined : sheet} onClose={close} />}
     </Screen>
   );
 }
 
 function NextCard({ reminder, now, teddyOff }: { reminder: Upcoming; now: number; teddyOff: boolean }) {
   return (
-    <div style={{ borderRadius: "24px", padding: "18px", color: "#fff", background: "linear-gradient(130deg, #213592, #4F46E5)", boxShadow: "0 8px 20px rgba(33,53,146,0.25)" }}>
+    <div style={{ borderRadius: "24px", padding: "18px", color: "#fff", background: "linear-gradient(130deg, #213592, #005999)", boxShadow: "0 8px 20px rgba(33,53,146,0.25)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>Next · {inText(reminder.fireAt, now)}</div>
@@ -83,7 +83,7 @@ function List({ children }: { children: React.ReactNode }) {
   return <ul style={{ ...cardStyle, padding: "4px 14px", listStyle: "none" }}>{children}</ul>;
 }
 
-function Row({ reminder, time, faded }: { reminder: Reminder; time: string; faded?: boolean }) {
+function Row({ reminder, now, time, faded, onEdit }: { reminder: Reminder; now: number; time: string; faded?: boolean; onEdit: (r: Reminder) => void }) {
   const deleteReminder = useMutation(api.reminders.deleteReminder);
   const [state, setState] = useState<"idle" | "asking" | "deleting" | "failed">("idle");
   const remove = async () => {
@@ -100,11 +100,15 @@ function Row({ reminder, time, faded }: { reminder: Reminder; time: string; fade
         <span aria-hidden style={{ width: "44px", height: "44px", borderRadius: "14px", backgroundColor: faded ? "#F1F5F9" : colors.primarySoft, display: "grid", placeItems: "center", fontSize: "1.4rem", flexShrink: 0, filter: faded ? "grayscale(1)" : undefined }}>{reminder.icon}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 600, overflowWrap: "anywhere", color: faded ? "#475569" : undefined }}>{reminder.title}</div>
-          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: "8px", fontSize: "0.8rem", color: "#475569" }}>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: "8px", fontSize: "0.82rem", color: "#475569" }}>
             <span style={{ fontWeight: 700, color: faded ? undefined : colors.primary }}>{time}</span>
             {reminder.repeatDaily && <span style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}><Repeat size={12} /> Every day</span>}
           </div>
+          {reminder.missedAt !== undefined && <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "#9A4006" }}>The teddy was offline and didn&apos;t say this{reminder.repeatDaily ? ` (${dayLabel(reminder.missedAt, now)})` : ""}</div>}
         </div>
+        {state === "idle" && (
+          <button onClick={() => onEdit(reminder)} aria-label={`Change ${reminder.title}`} style={{ width: "44px", height: "44px", marginRight: "-12px", display: "grid", placeItems: "center", background: "none", border: "none", cursor: "pointer", color: "#475569", flexShrink: 0 }}><Pencil size={18} /></button>
+        )}
         {state === "idle" && (
           <button onClick={() => setState("asking")} aria-label={`Delete ${reminder.title}`} style={{ width: "44px", height: "44px", marginRight: "-10px", display: "grid", placeItems: "center", background: "none", border: "none", cursor: "pointer", color: "#64748B", flexShrink: 0 }}><Trash2 size={18} /></button>
         )}
@@ -122,7 +126,7 @@ function Row({ reminder, time, faded }: { reminder: Reminder; time: string; fade
 
 const SHOWN = 10;
 
-function Done({ items, now }: { items: Reminder[]; now: number }) {
+function Done({ items, now, onEdit }: { items: Reminder[]; now: number; onEdit: (r: Reminder) => void }) {
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   return (
@@ -133,7 +137,7 @@ function Done({ items, now }: { items: Reminder[]; now: number }) {
       </button>
       {open && (
         <List>
-          {(all ? items : items.slice(0, SHOWN)).map((r) => <Row key={r._id} reminder={r} faded time={r.fireAt ? `${dayLabel(r.fireAt, now)}, ${clock(r.fireAt)}` : `${r.date}, ${r.time}`} />)}
+          {(all ? items : items.slice(0, SHOWN)).map((r) => <Row key={r._id} reminder={r} now={now} onEdit={onEdit} faded time={r.fireAt ? `${dayLabel(r.fireAt, now)}, ${clock(r.fireAt)}` : `${r.date}, ${r.time}`} />)}
         </List>
       )}
       {open && !all && items.length > SHOWN && <button onClick={() => setAll(true)} style={{ ...buttonStyle("secondary", { full: true, small: true }), marginTop: "10px" }}>Show all {items.length}</button>}
