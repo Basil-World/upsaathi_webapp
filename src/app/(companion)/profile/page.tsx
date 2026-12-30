@@ -10,6 +10,7 @@ import { useDemo } from "@/demo/demoMode";
 import { EmergencyContact } from "@/components/EmergencyContact";
 import { LanguageCard } from "@/components/LanguageSwitch";
 import { PhoneNotifications } from "@/components/PhoneNotifications";
+import PrivacyLink from "@/components/PrivacyLink";
 import { Contained, EmptyState, PageHeader, Screen, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
 import { t } from "@/i18n";
 
@@ -92,11 +93,11 @@ export default function ProfilePage() {
         <ChevronRight size={20} color={colors.muted} />
       </Link>
       {!demo && <Contained fallback={null}><Family /></Contained>}
-      <Link href="/privacy" style={rowLink}>
+      <PrivacyLink style={rowLink}>
         <ShieldCheck size={22} color={colors.primary} style={{ flexShrink: 0 }} />
         <span style={{ flex: 1, fontWeight: 600 }}>{t("How we handle your data")}</span>
         <ChevronRight size={20} color={colors.muted} />
-      </Link>
+      </PrivacyLink>
     </Screen>
   );
 }

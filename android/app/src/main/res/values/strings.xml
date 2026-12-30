@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Upsaathi</string>
+    <string name="title_activity_main">Upsaathi</string>
+    <string name="package_name">com.upsaathi.app</string>
+    <string name="custom_url_scheme">com.upsaathi.app</string>
+</resources>

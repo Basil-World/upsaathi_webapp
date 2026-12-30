@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { ConvexProvider, useMutation, useQuery } from "convex/react";
 import { useOauth, useSignInWithGoogle } from "@convex-dev/auth/methods/google/react";
 import { api } from "../../convex/_generated/api";
@@ -10,9 +9,11 @@ import { DemoContext } from "@/demo/demoMode";
 import { useSignOut } from "@/hooks/useSignOut";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import OfflineBar from "@/components/OfflineBar";
+import PrivacyLink from "@/components/PrivacyLink";
 import { Page, Penguin } from "@/components/play/kit";
 import { Contained, buttonStyle, cardStyle, colors, inputStyle } from "@/components/ui";
 import { t, tx, useLanguage, type Key } from "@/i18n";
+import { IS_APP } from "@/utils/platform";
 
 // The demo lasts until its tab is closed, so links and reloads stay in it
 const DEMO_KEY = "upsaathi_demo";
@@ -127,9 +128,12 @@ function SignIn() {
       <h1 style={{ textAlign: "center", fontSize: "1.9rem", fontWeight: 800 }}>{t("Welcome to Upsaathi")}</h1>
       <p style={{ textAlign: "center" }}>{t("Your teddy tells you about crying, falls and reminders. Sign in to see your own child's teddy.")}</p>
       <div style={{ display: "grid", gap: "12px", width: "100%", maxWidth: "360px", margin: "8px auto 0" }}>
-        <button type="button" onClick={() => void start()} disabled={state === "busy"} style={{ ...signInButton, gap: "12px", backgroundColor: "#fff", color: "#1F1F1F", boxShadow: "inset 0 0 0 1px rgba(0,89,153,0.12), 0 10px 24px -12px rgba(22,50,80,0.45)", opacity: state === "busy" ? 0.6 : 1 }}>
-          <Google /> {state === "busy" ? t("Opening Google…") : t("Sign in with Google")}
-        </button>
+        {/* Google refuses to open inside an app; the app needs its own way to sign in first */}
+        {IS_APP ? <p style={{ textAlign: "center", fontWeight: 600 }}>{t("Signing in is coming to this app soon. For now, use the website for your own teddy.")}</p> : (
+          <button type="button" onClick={() => void start()} disabled={state === "busy"} style={{ ...signInButton, gap: "12px", backgroundColor: "#fff", color: "#1F1F1F", boxShadow: "inset 0 0 0 1px rgba(0,89,153,0.12), 0 10px 24px -12px rgba(22,50,80,0.45)", opacity: state === "busy" ? 0.6 : 1 }}>
+            <Google /> {state === "busy" ? t("Opening Google…") : t("Sign in with Google")}
+          </button>
+        )}
         {problem && (
           <p role="alert" style={{ textAlign: "center", color: colors.danger, fontWeight: 600 }}>
             {problem === "ACCESS_DENIED" ? t("Google didn't sign you in. Try again when you're ready.") : t("Signing in didn't work. Check your connection and try again.")}
@@ -138,7 +142,7 @@ function SignIn() {
         <button type="button" onClick={() => setDemo(true)} style={{ ...signInButton, backgroundColor: "rgba(0,89,153,0.1)", boxShadow: "none" }}>{t("Try the demo")}</button>
         <p style={{ ...small, textAlign: "center" }}>{t("The demo uses made-up data. No account or teddy needed.")}</p>
       </div>
-      <p style={{ textAlign: "center" }}><Link href="/privacy" style={{ ...linkStyle, display: "inline-block", padding: "12px", fontSize: "0.95rem", textDecoration: "none" }}>{t("How we handle your data")}</Link></p>
+      <p style={{ textAlign: "center" }}><PrivacyLink style={{ ...linkStyle, display: "inline-block", padding: "12px", fontSize: "0.95rem", textDecoration: "none" }}>{t("How we handle your data")}</PrivacyLink></p>
     </>
   );
 }
@@ -183,7 +187,7 @@ function EnterCode({ name, email }: { name: string; email: string }) {
         <p id="code-help" style={small}>{t("It is on the sticker on your teddy. If someone in your family already uses the teddy, ask them for an invite code.")}</p>
         <label style={{ display: "flex", gap: "12px", alignItems: "flex-start", fontSize: "0.95rem" }}>
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} style={{ width: "24px", height: "24px", flexShrink: 0, accentColor: colors.primary }} />
-          <span>{tx("I am the child's parent or guardian, or I look after the child with their permission. I have read {link} and agree.", { link: <Link key="link" href="/privacy" target="_blank" style={linkStyle}>{t("how the data is handled")}</Link> })}</span>
+          <span>{tx("I am the child's parent or guardian, or I look after the child with their permission. I have read {link} and agree.", { link: <PrivacyLink key="link" target="_blank" style={linkStyle}>{t("how the data is handled")}</PrivacyLink> })}</span>
         </label>
         {error && <p role="alert" style={{ color: colors.danger, fontWeight: 600 }}>{error}</p>}
         <button type="submit" disabled={!ready} style={{ ...buttonStyle("primary", { full: true }), opacity: ready ? 1 : 0.5 }}>{busy ? t("Checking…") : t("Continue")}</button>

@@ -6,12 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "app:build": "node scripts/build-app.mjs",
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cry:live": "node scripts/test-cry-live.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
     "@convex-dev/auth": "^2.1.0",
     "@mediapipe/tasks-vision": "^1.0.1",
     "convex": "^1.52.0",
@@ -23,6 +27,7 @@
     "web-push": "^4.0.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@edge-runtime/vm": "^5.0.0",
     "@types/node": "^20",
     "@types/react": "^19",

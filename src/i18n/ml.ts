@@ -329,6 +329,7 @@ export const ml = {
   "Google didn't sign you in. Try again when you're ready.": "Google സൈൻ ഇൻ പൂർത്തിയായില്ല. തയ്യാറാകുമ്പോൾ വീണ്ടും ശ്രമിക്കുക.",
   "Signing in didn't work. Check your connection and try again.": "സൈൻ ഇൻ നടന്നില്ല. ഇന്റർനെറ്റ് നോക്കി വീണ്ടും ശ്രമിക്കുക.",
   "Try the demo": "ഡെമോ കാണുക",
+  "Signing in is coming to this app soon. For now, use the website for your own teddy.": "ഈ ആപ്പിൽ സൈൻ ഇൻ ഉടൻ വരും. നിങ്ങളുടെ ടെഡിക്കായി ഇപ്പോൾ വെബ്സൈറ്റ് ഉപയോഗിക്കുക.",
   "The demo uses made-up data. No account or teddy needed.": "ഡെമോയിലെ വിവരങ്ങൾ യഥാർത്ഥമല്ല. അക്കൗണ്ടോ ടെഡിയോ വേണ്ട.",
   "That code doesn't work. Check the letters, or ask for a new invite code.": "ആ കോഡ് ശരിയല്ല. അക്ഷരങ്ങൾ നോക്കുക, അല്ലെങ്കിൽ പുതിയ ക്ഷണ കോഡ് ചോദിക്കുക.",
   "Too many wrong codes. Try again in an hour.": "തെറ്റായ കോഡ് പലതവണ നൽകി. ഒരു മണിക്കൂർ കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.",

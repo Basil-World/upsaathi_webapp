@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useMutation } from "convex/react";
 import { ChevronLeft } from "lucide-react";
 import { api } from "../../convex/_generated/api";
@@ -12,6 +11,7 @@ import { SoundPill } from "@/components/play/SoundPill";
 import { getEmergencyContact, saveEmergencyContact } from "@/utils/emergencyContact";
 import { isMuted } from "@/utils/playSound";
 import { say, stopVoice } from "@/utils/voice";
+import PrivacyLink from "@/components/PrivacyLink";
 import { t, type Key } from "@/i18n";
 
 const AGES = Array.from({ length: 18 }, (_, i) => i + 1);
@@ -123,7 +123,7 @@ export function Welcome({ child }: { child: { name: string; age?: number } | nul
         {step === "name" && (
           <Ask title={t("What shall I call your child?")} text={t("A nickname is best.")}>
             <input className={css.field} aria-label={t("Name or nickname")} value={name} maxLength={40} autoComplete="off" autoCapitalize="words" enterKeyHint="next" placeholder={t("Name or nickname")} onChange={(e) => setName(e.target.value)} />
-            <p style={{ fontSize: "0.9rem" }}><Link href="/privacy" style={{ color: "#005999", fontWeight: 700 }}>{t("How we handle your data")}</Link></p>
+            <p style={{ fontSize: "0.9rem" }}><PrivacyLink style={{ color: "#005999", fontWeight: 700 }}>{t("How we handle your data")}</PrivacyLink></p>
           </Ask>
         )}
         {step === "age" && (

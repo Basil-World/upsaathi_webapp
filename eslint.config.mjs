@@ -11,6 +11,9 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    // The phone apps carry a built copy of the screens
+    "android/**",
+    "ios/**",
     "next-env.d.ts",
   ]),
 ]);

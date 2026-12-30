@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
+// The phone app carries the screens as plain files, without a server (scripts/build-app.mjs)
+const app: NextConfig = { output: "export", images: { unoptimized: true } };
+
+const website: NextConfig = {
+  // page.web.tsx files are pages only the website has, because they need a server
+  pageExtensions: ["web.tsx", "tsx", "ts", "jsx", "js"],
   async headers() {
     return [
       {
@@ -19,4 +24,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default process.env.NEXT_PUBLIC_APP === "1" ? app : website;

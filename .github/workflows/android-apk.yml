@@ -1,0 +1,46 @@
+name: Android test APK
+
+# Builds an APK for trying the app on a phone. Uses no secrets and deploys nothing.
+# Download it from the run's page, under Artifacts. Not for the Play Store: it is signed with a throwaway key.
+on:
+  push:
+    branches: [mobile-app]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # the Capacitor tools need it
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Pack the screens
+        run: npm run app:build
+        env:
+          # The live backend, the same address the website uses. Without signing in, only the demo opens.
+          NEXT_PUBLIC_CONVEX_URL: https://intent-schnauzer-31.convex.cloud
+          CAPACITOR_TELEMETRY_DISABLED: "1"
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upsaathi-test-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
