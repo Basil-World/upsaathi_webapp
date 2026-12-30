@@ -17,7 +17,21 @@ import { t, tx, useLanguage, type Key } from "@/i18n";
 // The demo lasts until its tab is closed, so links and reloads stay in it
 const DEMO_KEY = "upsaathi_demo";
 const demoListeners = new Set<() => void>();
+// The website's "Try the app" button opens /?demo. Those visitors have no teddy, so their tab stays
+// in the demo, and leaving it goes back to the website.
+const WEBSITE = "https://create.iiitkottayam.ac.in/upsaathi/";
+let fromWebsite = false;
+if (typeof window !== "undefined") {
+  fromWebsite = new URLSearchParams(window.location.search).has("demo");
+  try {
+    if (fromWebsite) sessionStorage.setItem(DEMO_KEY, "website");
+    else fromWebsite = sessionStorage.getItem(DEMO_KEY) === "website";
+  } catch {
+    // storage blocked: the demo lasts until the page is reloaded
+  }
+}
 const inDemo = () => {
+  if (fromWebsite) return true;
   try {
     return sessionStorage.getItem(DEMO_KEY) === "1";
   } catch {
@@ -25,6 +39,7 @@ const inDemo = () => {
   }
 };
 function setDemo(on: boolean) {
+  if (!on && fromWebsite) return window.location.assign(WEBSITE);
   try {
     if (on) sessionStorage.setItem(DEMO_KEY, "1");
     else sessionStorage.removeItem(DEMO_KEY);
