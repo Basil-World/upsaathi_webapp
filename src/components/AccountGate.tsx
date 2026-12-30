@@ -97,6 +97,7 @@ function Demo({ children }: { children: React.ReactNode }) {
 
 const small: React.CSSProperties = { fontSize: "0.9rem", color: "#475569" };
 const linkStyle: React.CSSProperties = { color: colors.primary, fontWeight: 600 };
+const signInButton: React.CSSProperties = { ...buttonStyle("secondary", { full: true }), minHeight: "54px", fontSize: "1.05rem" };
 
 function Google() {
   return (
@@ -125,17 +126,19 @@ function SignIn() {
       <div style={{ textAlign: "center", marginTop: "1vh" }}><Penguin height={190} /></div>
       <h1 style={{ textAlign: "center", fontSize: "1.9rem", fontWeight: 800 }}>{t("Welcome to Upsaathi")}</h1>
       <p style={{ textAlign: "center" }}>{t("Your teddy tells you about crying, falls and reminders. Sign in to see your own child's teddy.")}</p>
-      <button type="button" onClick={() => void start()} disabled={state === "busy"} style={{ ...buttonStyle("secondary", { full: true }), backgroundColor: "#fff", color: "#1F1F1F", opacity: state === "busy" ? 0.6 : 1 }}>
-        <Google /> {state === "busy" ? t("Opening Google…") : t("Sign in with Google")}
-      </button>
-      {problem && (
-        <p role="alert" style={{ textAlign: "center", color: colors.danger, fontWeight: 600 }}>
-          {problem === "ACCESS_DENIED" ? t("Google didn't sign you in. Try again when you're ready.") : t("Signing in didn't work. Check your connection and try again.")}
-        </p>
-      )}
-      <button type="button" onClick={() => setDemo(true)} style={buttonStyle("secondary", { full: true })}>{t("Try the demo")}</button>
-      <p style={{ ...small, textAlign: "center" }}>{t("The demo uses made-up data. No account or teddy needed.")}</p>
-      <p style={{ textAlign: "center" }}><Link href="/privacy" style={{ ...linkStyle, display: "inline-block", padding: "12px" }}>{t("How we handle your data")}</Link></p>
+      <div style={{ display: "grid", gap: "12px", width: "100%", maxWidth: "360px", margin: "8px auto 0" }}>
+        <button type="button" onClick={() => void start()} disabled={state === "busy"} style={{ ...signInButton, gap: "12px", backgroundColor: "#fff", color: "#1F1F1F", boxShadow: "inset 0 0 0 1px rgba(0,89,153,0.12), 0 10px 24px -12px rgba(22,50,80,0.45)", opacity: state === "busy" ? 0.6 : 1 }}>
+          <Google /> {state === "busy" ? t("Opening Google…") : t("Sign in with Google")}
+        </button>
+        {problem && (
+          <p role="alert" style={{ textAlign: "center", color: colors.danger, fontWeight: 600 }}>
+            {problem === "ACCESS_DENIED" ? t("Google didn't sign you in. Try again when you're ready.") : t("Signing in didn't work. Check your connection and try again.")}
+          </p>
+        )}
+        <button type="button" onClick={() => setDemo(true)} style={{ ...signInButton, backgroundColor: "rgba(0,89,153,0.1)", boxShadow: "none" }}>{t("Try the demo")}</button>
+        <p style={{ ...small, textAlign: "center" }}>{t("The demo uses made-up data. No account or teddy needed.")}</p>
+      </div>
+      <p style={{ textAlign: "center" }}><Link href="/privacy" style={{ ...linkStyle, display: "inline-block", padding: "12px", fontSize: "0.95rem", textDecoration: "none" }}>{t("How we handle your data")}</Link></p>
     </>
   );
 }
